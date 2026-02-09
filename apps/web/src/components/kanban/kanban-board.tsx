@@ -1,0 +1,83 @@
+'use client';
+
+import { useState } from 'react';
+import {
+    DndContext,
+    DragOverlay,
+    closestCorners,
+    PointerSensor,
+    useSensor,
+    useSensors,
+    type DragEndEvent,
+    type DragStartEvent,
+} from '@dnd-kit/core';
+import { KanbanColumn } from './kanban-column';
+import { KanbanCard } from './kanban-card';
+
+const COLUMNS = [
+    { id: 'TODO', label: 'To Do', color: 'var(--status-todo)' },
+    { id: 'ARCHITECTING', label: 'Architecting', color: 'var(--status-architecting)' },
+    { id: 'APPROVAL', label: 'Approval', color: 'var(--status-approval)' },
+    { id: 'CODING', label: 'Coding', color: 'var(--status-coding)' },
+    { id: 'QA', label: 'QA', color: 'var(--status-qa)' },
+    { id: 'DONE', label: 'Done', color: 'var(--status-done)' },
+];
+
+interface KanbanBoardProps {
+    tasks: any[];
+    onStatusChange: (taskId: string, newStatus: string) => void;
+}
+
+export function KanbanBoard({ tasks, onStatusChange }: KanbanBoardProps) {
+    const [activeTask, setActiveTask] = useState<any>(null);
+
+    const sensors = useSensors(
+        useSensor(PointerSensor, {
+            activationConstraint: { distance: 8 },
+        }),
+    );
+
+    const handleDragStart = (event: DragStartEvent) => {
+        const task = tasks.find((t) => t.id === event.active.id);
+        setActiveTask(task);
+    };
+
+    const handleDragEnd = (event: DragEndEvent) => {
+        setActiveTask(null);
+        const { active, over } = event;
+        if (!over) return;
+
+        const taskId = active.id as string;
+        const newStatus = over.id as string;
+        const task = tasks.find((t) => t.id === taskId);
+
+        if (task && task.status !== newStatus && COLUMNS.some((c) => c.id === newStatus)) {
+            onStatusChange(taskId, newStatus);
+        }
+    };
+
+    return (
+        <DndContext
+            sensors={sensors}
+            collisionDetection={closestCorners}
+            onDragStart={handleDragStart}
+            onDragEnd={handleDragEnd}
+        >
+            <div className="flex gap-4 overflow-x-auto pb-4">
+                {COLUMNS.map((column) => (
+                    <KanbanColumn
+                        key={column.id}
+                        id={column.id}
+                        label={column.label}
+                        color={column.color}
+                        tasks={tasks.filter((t) => t.status === column.id)}
+                    />
+                ))}
+            </div>
+
+            <DragOverlay>
+                {activeTask ? <KanbanCard task={activeTask} isDragging /> : null}
+            </DragOverlay>
+        </DndContext>
+    );
+}

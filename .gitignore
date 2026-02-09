@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+
+# Build
+dist/
+.next/
+out/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Turborepo
+.turbo/
+
+# Prisma
+apps/api/prisma/migrations/
+
+# Docker volumes
+postgres-data/
+redis-data/
+
+# Projects workspace (managed by agents)
+/projects/
+
+# Logs
+*.log

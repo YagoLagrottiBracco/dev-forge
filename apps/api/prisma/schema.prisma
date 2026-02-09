@@ -1,0 +1,143 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ──────────────────────────────────────────────────
+
+enum TaskStatus {
+  TODO
+  ARCHITECTING
+  APPROVAL
+  CODING
+  QA
+  DONE
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum AgentRunStatus {
+  RUNNING
+  WAITING_APPROVAL
+  COMPLETED
+  FAILED
+}
+
+enum LLMProvider {
+  ollama
+  deepseek_api
+  qwen_api
+  openai_compatible
+}
+
+// ─── Models ─────────────────────────────────────────────────
+
+model Project {
+  id                  String   @id @default(cuid())
+  name                String
+  pathToLocalRepo     String   @map("path_to_local_repo")
+  gitDefaultBranch    String   @default("main") @map("git_default_branch")
+  maxConcurrentAgents Int      @default(3) @map("max_concurrent_agents")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  tasks       Task[]
+  agentConfig AgentConfig?
+
+  @@map("projects")
+}
+
+model Task {
+  id             String       @id @default(cuid())
+  projectId      String       @map("project_id")
+  title          String
+  description    String       @db.Text
+  status         TaskStatus   @default(TODO)
+  priority       TaskPriority @default(MEDIUM)
+  assignedBranch String?      @map("assigned_branch")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  spec      Spec?
+  agentRuns AgentRun[]
+
+  @@index([projectId])
+  @@index([status])
+  @@map("tasks")
+}
+
+model Spec {
+  id                    String   @id @default(cuid())
+  taskId                String   @unique @map("task_id")
+  mermaidGraph          String   @db.Text @map("mermaid_graph")
+  technicalRequirements Json     @default("{}") @map("technical_requirements")
+  filesToCreate         Json     @default("[]") @map("files_to_create")
+  approved              Boolean  @default(false)
+  rejectionFeedback     String?  @db.Text @map("rejection_feedback")
+  version               Int      @default(1)
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@map("specs")
+}
+
+model AgentRun {
+  id             String         @id @default(cuid())
+  taskId         String         @map("task_id")
+  status         AgentRunStatus @default(RUNNING)
+  logs           Json           @default("[]")
+  stepsCompleted Int            @default(0) @map("steps_completed")
+  currentNode    String?        @map("current_node")
+  checkpointData Json?          @map("checkpoint_data")
+  locksHeld      Json           @default("[]") @map("locks_held")
+  startedAt      DateTime       @default(now()) @map("started_at")
+  finishedAt     DateTime?      @map("finished_at")
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+  @@index([status])
+  @@map("agent_runs")
+}
+
+model AgentConfig {
+  id        String @id @default(cuid())
+  projectId String @unique @map("project_id")
+
+  // Architect model config
+  architectProvider LLMProvider @default(ollama) @map("architect_provider")
+  architectModel    String      @default("deepseek-r1:70b") @map("architect_model")
+  architectTemp     Float       @default(0.7) @map("architect_temp")
+  architectMaxTokens Int        @default(32768) @map("architect_max_tokens")
+
+  // Coder model config
+  coderProvider  LLMProvider @default(ollama) @map("coder_provider")
+  coderModel     String      @default("qwen2.5-coder:32b") @map("coder_model")
+  coderTemp      Float       @default(0.1) @map("coder_temp")
+  coderMaxTokens Int         @default(32768) @map("coder_max_tokens")
+
+  // Vision QA model config
+  visionProvider  LLMProvider @default(ollama) @map("vision_provider")
+  visionModel     String      @default("llava:34b") @map("vision_model")
+  visionTemp      Float       @default(0.3) @map("vision_temp")
+  visionMaxTokens Int         @default(4096) @map("vision_max_tokens")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("agent_configs")
+}

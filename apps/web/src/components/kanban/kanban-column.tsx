@@ -1,0 +1,49 @@
+'use client';
+
+import { useDroppable } from '@dnd-kit/core';
+import { KanbanCard } from './kanban-card';
+import { cn } from '@/lib/utils';
+
+interface KanbanColumnProps {
+    id: string;
+    label: string;
+    color: string;
+    tasks: any[];
+}
+
+export function KanbanColumn({ id, label, color, tasks }: KanbanColumnProps) {
+    const { isOver, setNodeRef } = useDroppable({ id });
+
+    return (
+        <div
+            ref={setNodeRef}
+            className={cn(
+                'kanban-column flex-shrink-0 w-[280px] rounded-xl p-3 border border-[var(--border)] bg-[var(--card)]/50',
+                isOver && 'drag-over',
+            )}
+        >
+            {/* Column Header */}
+            <div className="flex items-center justify-between mb-3 px-1">
+                <div className="flex items-center gap-2">
+                    <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: color }} />
+                    <h3 className="text-sm font-semibold">{label}</h3>
+                </div>
+                <span className="text-xs text-[var(--muted-foreground)] bg-[var(--muted)] px-2 py-0.5 rounded-full">
+                    {tasks.length}
+                </span>
+            </div>
+
+            {/* Cards */}
+            <div className="space-y-2">
+                {tasks.map((task) => (
+                    <KanbanCard key={task.id} task={task} />
+                ))}
+                {tasks.length === 0 && (
+                    <div className="text-center py-8 text-xs text-[var(--muted-foreground)]">
+                        Drop tasks here
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
