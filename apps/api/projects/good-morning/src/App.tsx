@@ -1,20 +1,20 @@
 import React from 'react';
 import Button from './components/Button';
 
-interface AppProps {
-  message: string;
-}
+function App() {
+  const [message, setMessage] = React.useState('Good morning!');
 
-const App: React.FC<AppProps> = ({ message }) => {
   const handleClick = () => {
-    console.log(message);
+    setMessage('Hello!');
   };
 
   return (
-    <div className="flex justify-center items-center h-screen">
-      <Button onClick={handleClick}>Good Morning</Button>
+    <div className="text-center">
+      <h1 className="text-3xl font-bold">Good Morning</h1>
+      <Button onClick={handleClick}>Click me!</Button>
+      <p>{message}</p>
     </div>
   );
-};
+}
 
 export default App;
