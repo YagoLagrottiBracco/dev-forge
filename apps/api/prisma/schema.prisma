@@ -17,8 +17,10 @@ enum TaskStatus {
   ARCHITECTING
   APPROVAL
   CODING
+  QA_GEN
   QA
   DONE
+  FAILED
 }
 
 enum TaskPriority {
@@ -50,13 +52,33 @@ model Project {
   pathToLocalRepo     String   @map("path_to_local_repo")
   gitDefaultBranch    String   @default("main") @map("git_default_branch")
   maxConcurrentAgents Int      @default(3) @map("max_concurrent_agents")
+  githubRepoUrl       String?  @map("github_repo_url")
   createdAt           DateTime @default(now()) @map("created_at")
   updatedAt           DateTime @updatedAt @map("updated_at")
 
-  tasks       Task[]
-  agentConfig AgentConfig?
+  ownerId                String?   @map("owner_id")
+  owner                  User?     @relation(fields: [ownerId], references: [id])
+
+  tasks                  Task[]
+  agentConfig            AgentConfig?
+  architecturalDecisions ArchitecturalDecision[]
 
   @@map("projects")
+}
+
+model ArchitecturalDecision {
+  id        String   @id @default(cuid())
+  projectId String   @map("project_id")
+  title     String
+  content   String   @db.Text
+  tags      String[]
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@map("architectural_decisions")
 }
 
 model Task {
@@ -85,6 +107,7 @@ model Spec {
   mermaidGraph          String   @db.Text @map("mermaid_graph")
   technicalRequirements Json     @default("{}") @map("technical_requirements")
   filesToCreate         Json     @default("[]") @map("files_to_create")
+  subTasks              Json     @default("[]") @map("sub_tasks")
   approved              Boolean  @default(false)
   rejectionFeedback     String?  @db.Text @map("rejection_feedback")
   version               Int      @default(1)
@@ -140,4 +163,44 @@ model AgentConfig {
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@map("agent_configs")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  password      String    @map("password_hash")
+  name          String?
+  role          String    @default("user") // admin, user
+  
+  subscription  SystemSettings?
+  projects      Project[]
+  
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  @@map("users")
+}
+
+model SystemSettings {
+  id                 String   @id @default(cuid())
+  userId             String   @unique @map("user_id")
+  stripeCustomerId   String?  @map("stripe_customer_id")
+  subscriptionId     String?  @map("subscription_id")
+  subscriptionStatus String?  @map("subscription_status")
+  plan               String   @default("free")
+  credits            Int      @default(10)
+  
+  // Integrations
+  slackWebhookUrl    String?  @map("slack_webhook_url")
+  telegramBotToken   String?  @map("telegram_bot_token")
+  telegramChatId     String?  @map("telegram_chat_id")
+  openaiApiKey       String?  @map("openai_api_key")
+  githubToken        String?  @map("github_token")
+
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  @@map("system_settings")
 }

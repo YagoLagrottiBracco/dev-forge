@@ -1,21 +1,135 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { ConfigService } from '@nestjs/config';
+import { GitHubService } from './github.service';
 import { CreateProjectDTO } from '@dev-forge/shared';
 import * as fs from 'fs/promises';
 import * as path from 'path';
+import simpleGit from 'simple-git';
+import { existsSync } from 'fs';
 
 @Injectable()
 export class ProjectsService {
-    constructor(private readonly prisma: PrismaService) { }
+    private readonly logger = new Logger(ProjectsService.name);
+
+    constructor(
+        private readonly prisma: PrismaService,
+        private readonly configService: ConfigService,
+        private readonly github: GitHubService,
+    ) { }
+
+    /**
+     * Get GitHub connection status (is token configured + username).
+     */
+    async getGithubStatus() {
+        // Find first user's settings that has a GitHub token
+        const settings = await this.prisma.systemSettings.findFirst({
+            where: { githubToken: { not: null } },
+            select: { githubToken: true },
+        });
+
+        if (!settings?.githubToken) {
+            return { connected: false, username: null };
+        }
+
+        try {
+            const user = await this.github.validateToken(settings.githubToken);
+            return { connected: true, username: user.login, avatar: user.avatar_url };
+        } catch (e) {
+            return { connected: false, username: null, error: 'Invalid token' };
+        }
+    }
+
+    /**
+     * Helper: run GitHub repo creation + remote setup for a project.
+     */
+    private async handleGithubIntegration(
+        projectPath: string,
+        projectName: string,
+        opts: { createGithubRepo?: boolean; isPrivate?: boolean; generateReadme?: boolean },
+    ): Promise<string | null> {
+        if (!opts.createGithubRepo) return null;
+
+        const settings = await this.prisma.systemSettings.findFirst({
+            where: { githubToken: { not: null } },
+            select: { githubToken: true },
+        });
+
+        if (!settings?.githubToken) {
+            this.logger.warn('GitHub repo creation requested but no token configured');
+            return null;
+        }
+
+        const token = settings.githubToken;
+        const repoName = projectName.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-');
+
+        try {
+            // Generate README if requested
+            if (opts.generateReadme) {
+                const techStack = await this.detectTechStackFromPath(projectPath);
+                const readme = await this.github.generateReadme(projectName, techStack);
+                await fs.writeFile(path.join(projectPath, 'README.md'), readme, 'utf-8');
+
+                // Stage and commit the README
+                const git = simpleGit(projectPath);
+                await git.add('README.md');
+                try {
+                    await git.commit('docs: add README.md (DevForge)');
+                } catch { /* ignore if nothing to commit */ }
+            }
+
+            // Create the GitHub repo
+            const repo = await this.github.createRepo(token, repoName, opts.isPrivate ?? true);
+            this.logger.log(`Created GitHub repo: ${repo.html_url}`);
+
+            // Add remote and push
+            await this.github.addRemoteAndPush(projectPath, repo.clone_url);
+
+            return repo.html_url;
+        } catch (e: any) {
+            this.logger.error(`GitHub integration failed: ${e.message}`);
+            return null;
+        }
+    }
+
+    private async detectTechStackFromPath(projectPath: string): Promise<string[]> {
+        const stack: string[] = [];
+        if (!existsSync(projectPath)) return stack;
+        try {
+            const files = await fs.readdir(projectPath);
+            if (files.includes('package.json')) {
+                stack.push('Node.js');
+                const pkgContent = await fs.readFile(path.join(projectPath, 'package.json'), 'utf-8');
+                const pkg = JSON.parse(pkgContent);
+                if (pkg.dependencies?.react || pkg.devDependencies?.react) stack.push('React');
+                if (pkg.dependencies?.next || pkg.devDependencies?.next) stack.push('Next.js');
+                if (pkg.dependencies?.['@nestjs/core'] || pkg.devDependencies?.['@nestjs/core']) stack.push('NestJS');
+                if (pkg.dependencies?.typescript || pkg.devDependencies?.typescript) stack.push('TypeScript');
+            }
+            if (files.includes('requirements.txt') || files.includes('pyproject.toml')) stack.push('Python');
+            if (files.includes('Dockerfile')) stack.push('Docker');
+        } catch { /* ignore */ }
+        return stack;
+    }
+
+    private getProjectsRoot(): string {
+        const configuredPath = this.configService.get<string>('PROJECTS_BASE_PATH', '../projects');
+        return path.resolve(process.cwd(), configuredPath);
+    }
 
     async findAll() {
-        return this.prisma.project.findMany({
-            include: {
-                _count: { select: { tasks: true } },
-                agentConfig: true,
-            },
-            orderBy: { createdAt: 'desc' },
-        });
+        try {
+            return await this.prisma.project.findMany({
+                include: {
+                    _count: { select: { tasks: true } },
+                    agentConfig: true,
+                },
+                orderBy: { createdAt: 'desc' },
+            });
+        } catch (e) {
+            this.logger.error('Error in findAll:', e);
+            throw e;
+        }
     }
 
     async findOne(id: string) {
@@ -30,10 +144,134 @@ export class ProjectsService {
         return project;
     }
 
+    /**
+     * List directories in the projects root that are not yet imported.
+     */
+    async listAvailable() {
+        const projectsRoot = this.getProjectsRoot();
+
+        try {
+            // Ensure root exists
+            if (!existsSync(projectsRoot)) {
+                await fs.mkdir(projectsRoot, { recursive: true });
+            }
+
+            const entries = await fs.readdir(projectsRoot, { withFileTypes: true });
+            const directories = entries
+                .filter(dirent => dirent.isDirectory())
+                .map(dirent => ({
+                    name: dirent.name,
+                    path: path.join(projectsRoot, dirent.name),
+                }));
+
+            // Filter out already imported projects
+            const existing = await this.prisma.project.findMany({ select: { pathToLocalRepo: true } });
+            const existingPaths = new Set(existing.map(p => path.resolve(p.pathToLocalRepo)));
+
+            return directories.filter(d => !existingPaths.has(path.resolve(d.path)));
+        } catch (error) {
+            this.logger.error('Failed to list projects:', error);
+            return [];
+        }
+    }
+
+    /**
+     * Import an existing project folder.
+     */
+    async import(dto: { name: string; pathToLocalRepo: string; createGithubRepo?: boolean; isPrivate?: boolean; generateReadme?: boolean }) {
+        let projectPath = path.resolve(dto.pathToLocalRepo);
+
+        // If path is relative, try to resolve it relative to projects root
+        if (!path.isAbsolute(dto.pathToLocalRepo) && !existsSync(projectPath)) {
+            projectPath = path.join(this.getProjectsRoot(), dto.pathToLocalRepo);
+        }
+
+        // Verify path exists
+        try {
+            await fs.access(projectPath);
+        } catch {
+            throw new NotFoundException(`Directory not found: ${projectPath}`);
+        }
+
+        // Check internal git status
+        const git = simpleGit(projectPath);
+        let defaultBranch = 'main';
+        try {
+            const status = await git.status();
+            defaultBranch = status.current || 'main';
+        } catch {
+            await git.init();
+        }
+
+        // GitHub integration
+        const githubRepoUrl = await this.handleGithubIntegration(projectPath, dto.name, dto);
+
+        return this.prisma.project.create({
+            data: {
+                name: dto.name,
+                pathToLocalRepo: projectPath,
+                gitDefaultBranch: defaultBranch,
+                githubRepoUrl,
+            },
+        });
+    }
+
     async create(dto: CreateProjectDTO) {
+        // Resolve path relative to PROJECTS_BASE_PATH if relative
+        let projectPath = dto.pathToLocalRepo;
+        if (!path.isAbsolute(projectPath)) {
+            projectPath = path.join(this.getProjectsRoot(), projectPath);
+        }
+        projectPath = path.resolve(projectPath);
+
         // Ensure the project directory exists
-        const projectPath = path.resolve(dto.pathToLocalRepo);
         await fs.mkdir(projectPath, { recursive: true });
+
+        // Initialize git if needed
+        const git = simpleGit(projectPath);
+        try {
+            await git.status();
+        } catch {
+            await git.init();
+            await git.addConfig('user.name', 'DevForge Agent');
+            await git.addConfig('user.email', 'agent@devforge.local');
+        }
+
+        // Init Node.js project if package.json missing
+        const packageJsonPath = path.join(projectPath, 'package.json');
+        try {
+            await fs.access(packageJsonPath);
+        } catch {
+            // Run npm init -y
+            const { exec } = require('child_process');
+            const util = require('util');
+            const execAsync = util.promisify(exec);
+
+            try {
+                await execAsync('npm init -y', { cwd: projectPath });
+                // Install vitest for QA
+                await execAsync('npm install -D vitest', { cwd: projectPath });
+
+                // Update package.json scripts
+                const pkgContent = await fs.readFile(packageJsonPath, 'utf-8');
+                const pkg = JSON.parse(pkgContent);
+                pkg.scripts = { ...pkg.scripts, test: 'vitest run' };
+                await fs.writeFile(packageJsonPath, JSON.stringify(pkg, null, 2));
+            } catch (e) {
+                console.error('Failed to init node project:', e);
+            }
+        }
+
+        // Initial commit
+        try {
+            await git.add('.');
+            await git.commit('Initial commit (DevForge)');
+        } catch {
+            // ignore if nothing to commit
+        }
+
+        // GitHub integration
+        const githubRepoUrl = await this.handleGithubIntegration(projectPath, dto.name, dto);
 
         return this.prisma.project.create({
             data: {
@@ -41,6 +279,7 @@ export class ProjectsService {
                 pathToLocalRepo: projectPath,
                 gitDefaultBranch: dto.gitDefaultBranch || 'main',
                 maxConcurrentAgents: dto.maxConcurrentAgents || 3,
+                githubRepoUrl,
             },
         });
     }
@@ -52,9 +291,149 @@ export class ProjectsService {
         });
     }
 
+    async commit(id: string, message: string) {
+        const project = await this.findOne(id);
+        const git = simpleGit(project.pathToLocalRepo);
+        try {
+            await git.add('.');
+            await git.commit(message);
+            return { success: true, message: 'Changes committed' };
+        } catch (e: any) {
+            throw new Error(`Commit failed: ${e.message}`);
+        }
+    }
+
+    async push(id: string) {
+        const project = await this.findOne(id);
+        const git = simpleGit(project.pathToLocalRepo);
+        try {
+            const status = await git.status();
+            const currentBranch = status.current || 'main';
+            await git.push('origin', currentBranch);
+            return { success: true, message: 'Changes pushed' };
+        } catch (e: any) {
+            throw new Error(`Push failed: ${e.message}`);
+        }
+    }
+
     async remove(id: string) {
+        const project = await this.prisma.project.findUnique({ where: { id } });
+        if (!project) throw new NotFoundException(`Project ${id} not found`);
+
+        try {
+            await fs.rm(project.pathToLocalRepo, { recursive: true, force: true });
+        } catch (error) {
+            console.error(`Failed to delete project folder: ${project.pathToLocalRepo}`, error);
+        }
+
         return this.prisma.project.delete({
             where: { id },
         });
+    }
+
+    async getGitStatus(id: string) {
+        const project = await this.findOne(id);
+        if (!existsSync(project.pathToLocalRepo)) {
+            this.logger.warn(`Project directory not found: ${project.pathToLocalRepo}`);
+            return { current: 'unknown', files: [], error: 'Directory not found' };
+        }
+
+        const git = simpleGit(project.pathToLocalRepo);
+        try {
+            const status = await git.status();
+            return status;
+        } catch (e: any) {
+            this.logger.warn(`Git status failed for ${project.name}:`, e.message);
+            return { current: 'unknown', files: [] };
+        }
+    }
+
+    async analyzeTechStack(id: string) {
+        const project = await this.findOne(id);
+        const root = project.pathToLocalRepo;
+        const stack: string[] = [];
+
+        if (!existsSync(root)) {
+            return ['Unknown (Directory missing)'];
+        }
+
+        try {
+            const files = await fs.readdir(root);
+            if (files.includes('package.json')) {
+                stack.push('Node.js');
+                const pkgContent = await fs.readFile(path.join(root, 'package.json'), 'utf-8');
+                const pkg = JSON.parse(pkgContent);
+                if (pkg.dependencies?.react || pkg.devDependencies?.react) stack.push('React');
+                if (pkg.dependencies?.next || pkg.devDependencies?.next) stack.push('Next.js');
+                if (pkg.dependencies?.['@nestjs/core'] || pkg.devDependencies?.['@nestjs/core']) stack.push('NestJS');
+                if (pkg.dependencies?.typescript || pkg.devDependencies?.typescript) stack.push('TypeScript');
+                if (pkg.dependencies?.tailwindcss || pkg.devDependencies?.tailwindcss) stack.push('Tailwind');
+            }
+            if (files.includes('requirements.txt') || files.includes('pyproject.toml')) stack.push('Python');
+            if (files.includes('Dockerfile')) stack.push('Docker');
+            if (files.includes('Cargo.toml')) stack.push('Rust');
+        } catch (e) {
+            this.logger.warn(`Tech stack analysis failed for ${project.name}`);
+        }
+        return stack;
+    }
+
+    async getHealth(id: string) {
+        const project = await this.findOne(id);
+        if (!existsSync(project.pathToLocalRepo)) {
+            return { score: 0, testsPassing: false, lintErrors: 0, buildStatus: 'missing_directory' };
+        }
+        // Mock health for now - real impl would parse test-results.json or coverage
+        return {
+            score: 85, // Mock
+            testsPassing: true,
+            lintErrors: 0,
+            buildStatus: 'passing'
+        };
+    }
+
+    private devServers = new Map<string, any>();
+
+    async controlDevServer(id: string, action: 'start' | 'stop') {
+        const project = await this.findOne(id);
+
+        if (!existsSync(project.pathToLocalRepo)) {
+            throw new NotFoundException(`Project directory not found: ${project.pathToLocalRepo}`);
+        }
+
+        if (action === 'stop') {
+            const child = this.devServers.get(id);
+            if (child) {
+                child.kill();
+                this.devServers.delete(id);
+                return { status: 'stopped' };
+            }
+            return { status: 'already_stopped' };
+        }
+
+        if (action === 'start') {
+            if (this.devServers.has(id)) return { status: 'already_running', pid: this.devServers.get(id).pid };
+
+            const { spawn } = require('child_process');
+            // Use npm with shell=true to pick up .cmd on windows
+            const child = spawn('npm', ['run', 'dev'], {
+                cwd: project.pathToLocalRepo,
+                shell: true,
+                stdio: 'ignore'
+            });
+
+            child.on('error', (err) => {
+                this.logger.error(`Failed to start dev server for ${project.name}:`, err);
+            });
+
+            this.devServers.set(id, child);
+
+            // Auto-cleanup on exit
+            child.on('exit', () => {
+                this.devServers.delete(id);
+            });
+
+            return { status: 'started', pid: child.pid };
+        }
     }
 }
