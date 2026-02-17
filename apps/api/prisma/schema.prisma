@@ -3,7 +3,6 @@
 
 generator client {
   provider = "prisma-client-js"
-  output   = "../node_modules/.prisma/client"
 }
 
 datasource db {
@@ -53,6 +52,7 @@ model Project {
   pathToLocalRepo     String   @map("path_to_local_repo")
   gitDefaultBranch    String   @default("main") @map("git_default_branch")
   maxConcurrentAgents Int      @default(3) @map("max_concurrent_agents")
+  githubRepoUrl       String?  @map("github_repo_url")
   createdAt           DateTime @default(now()) @map("created_at")
   updatedAt           DateTime @updatedAt @map("updated_at")
 
@@ -195,6 +195,7 @@ model SystemSettings {
   telegramBotToken   String?  @map("telegram_bot_token")
   telegramChatId     String?  @map("telegram_chat_id")
   openaiApiKey       String?  @map("openai_api_key")
+  githubToken        String?  @map("github_token")
 
   user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 

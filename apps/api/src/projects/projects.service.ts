@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ConfigService } from '@nestjs/config';
+import { GitHubService } from './github.service';
 import { CreateProjectDTO } from '@dev-forge/shared';
 import * as fs from 'fs/promises';
 import * as path from 'path';
@@ -13,8 +14,103 @@ export class ProjectsService {
 
     constructor(
         private readonly prisma: PrismaService,
-        private readonly configService: ConfigService
+        private readonly configService: ConfigService,
+        private readonly github: GitHubService,
     ) { }
+
+    /**
+     * Get GitHub connection status (is token configured + username).
+     */
+    async getGithubStatus() {
+        // Find first user's settings that has a GitHub token
+        const settings = await this.prisma.systemSettings.findFirst({
+            where: { githubToken: { not: null } },
+            select: { githubToken: true },
+        });
+
+        if (!settings?.githubToken) {
+            return { connected: false, username: null };
+        }
+
+        try {
+            const user = await this.github.validateToken(settings.githubToken);
+            return { connected: true, username: user.login, avatar: user.avatar_url };
+        } catch (e) {
+            return { connected: false, username: null, error: 'Invalid token' };
+        }
+    }
+
+    /**
+     * Helper: run GitHub repo creation + remote setup for a project.
+     */
+    private async handleGithubIntegration(
+        projectPath: string,
+        projectName: string,
+        opts: { createGithubRepo?: boolean; isPrivate?: boolean; generateReadme?: boolean },
+    ): Promise<string | null> {
+        if (!opts.createGithubRepo) return null;
+
+        const settings = await this.prisma.systemSettings.findFirst({
+            where: { githubToken: { not: null } },
+            select: { githubToken: true },
+        });
+
+        if (!settings?.githubToken) {
+            this.logger.warn('GitHub repo creation requested but no token configured');
+            return null;
+        }
+
+        const token = settings.githubToken;
+        const repoName = projectName.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-');
+
+        try {
+            // Generate README if requested
+            if (opts.generateReadme) {
+                const techStack = await this.detectTechStackFromPath(projectPath);
+                const readme = await this.github.generateReadme(projectName, techStack);
+                await fs.writeFile(path.join(projectPath, 'README.md'), readme, 'utf-8');
+
+                // Stage and commit the README
+                const git = simpleGit(projectPath);
+                await git.add('README.md');
+                try {
+                    await git.commit('docs: add README.md (DevForge)');
+                } catch { /* ignore if nothing to commit */ }
+            }
+
+            // Create the GitHub repo
+            const repo = await this.github.createRepo(token, repoName, opts.isPrivate ?? true);
+            this.logger.log(`Created GitHub repo: ${repo.html_url}`);
+
+            // Add remote and push
+            await this.github.addRemoteAndPush(projectPath, repo.clone_url);
+
+            return repo.html_url;
+        } catch (e: any) {
+            this.logger.error(`GitHub integration failed: ${e.message}`);
+            return null;
+        }
+    }
+
+    private async detectTechStackFromPath(projectPath: string): Promise<string[]> {
+        const stack: string[] = [];
+        if (!existsSync(projectPath)) return stack;
+        try {
+            const files = await fs.readdir(projectPath);
+            if (files.includes('package.json')) {
+                stack.push('Node.js');
+                const pkgContent = await fs.readFile(path.join(projectPath, 'package.json'), 'utf-8');
+                const pkg = JSON.parse(pkgContent);
+                if (pkg.dependencies?.react || pkg.devDependencies?.react) stack.push('React');
+                if (pkg.dependencies?.next || pkg.devDependencies?.next) stack.push('Next.js');
+                if (pkg.dependencies?.['@nestjs/core'] || pkg.devDependencies?.['@nestjs/core']) stack.push('NestJS');
+                if (pkg.dependencies?.typescript || pkg.devDependencies?.typescript) stack.push('TypeScript');
+            }
+            if (files.includes('requirements.txt') || files.includes('pyproject.toml')) stack.push('Python');
+            if (files.includes('Dockerfile')) stack.push('Docker');
+        } catch { /* ignore */ }
+        return stack;
+    }
 
     private getProjectsRoot(): string {
         const configuredPath = this.configService.get<string>('PROJECTS_BASE_PATH', '../projects');
@@ -82,7 +178,7 @@ export class ProjectsService {
     /**
      * Import an existing project folder.
      */
-    async import(dto: { name: string; pathToLocalRepo: string }) {
+    async import(dto: { name: string; pathToLocalRepo: string; createGithubRepo?: boolean; isPrivate?: boolean; generateReadme?: boolean }) {
         let projectPath = path.resolve(dto.pathToLocalRepo);
 
         // If path is relative, try to resolve it relative to projects root
@@ -107,11 +203,15 @@ export class ProjectsService {
             await git.init();
         }
 
+        // GitHub integration
+        const githubRepoUrl = await this.handleGithubIntegration(projectPath, dto.name, dto);
+
         return this.prisma.project.create({
             data: {
                 name: dto.name,
                 pathToLocalRepo: projectPath,
                 gitDefaultBranch: defaultBranch,
+                githubRepoUrl,
             },
         });
     }
@@ -170,12 +270,16 @@ export class ProjectsService {
             // ignore if nothing to commit
         }
 
+        // GitHub integration
+        const githubRepoUrl = await this.handleGithubIntegration(projectPath, dto.name, dto);
+
         return this.prisma.project.create({
             data: {
                 name: dto.name,
                 pathToLocalRepo: projectPath,
                 gitDefaultBranch: dto.gitDefaultBranch || 'main',
                 maxConcurrentAgents: dto.maxConcurrentAgents || 3,
+                githubRepoUrl,
             },
         });
     }

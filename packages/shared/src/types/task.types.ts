@@ -24,6 +24,7 @@ export interface ProjectDTO {
     pathToLocalRepo: string;
     gitDefaultBranch: string;
     maxConcurrentAgents: number;
+    githubRepoUrl?: string | null;
     createdAt: string;
     updatedAt: string;
 }
@@ -33,6 +34,10 @@ export interface CreateProjectDTO {
     pathToLocalRepo: string;
     gitDefaultBranch?: string;
     maxConcurrentAgents?: number;
+    // GitHub integration (optional)
+    createGithubRepo?: boolean;
+    isPrivate?: boolean;
+    generateReadme?: boolean;
 }
 
 export interface TaskDTO {

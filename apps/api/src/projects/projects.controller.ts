@@ -1,10 +1,14 @@
 import { Controller, Get, Post, Put, Delete, Body, Param } from '@nestjs/common';
 import { ProjectsService } from './projects.service';
+import { GitHubService } from './github.service';
 import { CreateProjectDTO } from '@dev-forge/shared';
 
 @Controller('projects')
 export class ProjectsController {
-    constructor(private readonly service: ProjectsService) { }
+    constructor(
+        private readonly service: ProjectsService,
+        private readonly github: GitHubService,
+    ) { }
 
     @Get()
     findAll() {
@@ -16,8 +20,13 @@ export class ProjectsController {
         return this.service.listAvailable();
     }
 
+    @Get('github/status')
+    async getGithubStatus() {
+        return this.service.getGithubStatus();
+    }
+
     @Post('import')
-    import(@Body() dto: { name: string; pathToLocalRepo: string }) {
+    import(@Body() dto: { name: string; pathToLocalRepo: string; createGithubRepo?: boolean; isPrivate?: boolean; generateReadme?: boolean }) {
         return this.service.import(dto);
     }
 

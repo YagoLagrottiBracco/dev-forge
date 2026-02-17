@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { api } from '@/lib/api';
 import {
@@ -9,6 +10,11 @@ import {
     Trash2,
     ExternalLink,
     Settings2,
+    Github,
+    Lock,
+    Globe,
+    FileText,
+    AlertCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useNotifications } from '@/context/notification-context';
@@ -23,6 +29,15 @@ export default function ProjectsPage() {
     const [availableProjects, setAvailableProjects] = useState<any[]>([]);
     const [loadingAvailable, setLoadingAvailable] = useState(false);
     const [newProject, setNewProject] = useState({ name: '', pathToLocalRepo: '' });
+
+    // GitHub options (shared between new and import)
+    const [createGithubRepo, setCreateGithubRepo] = useState(false);
+    const [isPrivate, setIsPrivate] = useState(true);
+    const [generateReadme, setGenerateReadme] = useState(true);
+    const [githubStatus, setGithubStatus] = useState<{ connected: boolean; username: string | null }>({
+        connected: false,
+        username: null,
+    });
 
     const load = () => {
         api.projects.list()
@@ -41,15 +56,31 @@ export default function ProjectsPage() {
             .finally(() => setLoadingAvailable(false));
     };
 
+    const loadGithubStatus = () => {
+        api.projects.getGithubStatus()
+            .then(setGithubStatus)
+            .catch(() => setGithubStatus({ connected: false, username: null }));
+    };
+
     useEffect(() => { load(); }, []);
+
+    useEffect(() => {
+        if (showCreate) {
+            loadGithubStatus();
+        }
+    }, [showCreate]);
 
     const handleCreate = async () => {
         if (!newProject.name || !newProject.pathToLocalRepo) return;
         try {
-            await api.projects.create(newProject);
+            await api.projects.create({
+                ...newProject,
+                createGithubRepo,
+                isPrivate,
+                generateReadme,
+            });
             addNotification('success', 'Project Created', `Project "${newProject.name}" created successfully`, `/projects`);
-            setNewProject({ name: '', pathToLocalRepo: '' });
-            setShowCreate(false);
+            resetModal();
             load();
         } catch (error) {
             addNotification('error', 'Creation Failed', 'Failed to create project');
@@ -58,13 +89,27 @@ export default function ProjectsPage() {
 
     const handleImport = async (proj: { name: string; path: string }) => {
         try {
-            await api.projects.import({ name: proj.name, pathToLocalRepo: proj.path });
+            await api.projects.import({
+                name: proj.name,
+                pathToLocalRepo: proj.path,
+                createGithubRepo,
+                isPrivate,
+                generateReadme,
+            });
             addNotification('success', 'Project Imported', `Project "${proj.name}" imported successfully`);
-            setShowCreate(false);
+            resetModal();
             load();
         } catch (error) {
             addNotification('error', 'Import Failed', 'Failed to import project');
         }
+    };
+
+    const resetModal = () => {
+        setShowCreate(false);
+        setNewProject({ name: '', pathToLocalRepo: '' });
+        setCreateGithubRepo(false);
+        setIsPrivate(true);
+        setGenerateReadme(true);
     };
 
     const handleDelete = async (id: string) => {
@@ -78,6 +123,101 @@ export default function ProjectsPage() {
             }
         }
     };
+
+    // --- GitHub Options Section (shared between New & Import) ---
+    const githubOptionsSection = (
+        <div className="border border-[var(--border)] rounded-xl p-4 space-y-4 bg-[var(--muted)]/20">
+            <div className="flex items-center gap-3">
+                <Github className="w-5 h-5 text-[var(--muted-foreground)]" />
+                <div className="flex-1">
+                    <h3 className="text-sm font-semibold">GitHub Repository</h3>
+                    <p className="text-xs text-[var(--muted-foreground)]">Optionally create a GitHub repo for this project</p>
+                </div>
+                <button
+                    type="button"
+                    onClick={() => setCreateGithubRepo(!createGithubRepo)}
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${createGithubRepo ? 'bg-[var(--primary)]' : 'bg-[var(--muted)]'
+                        }`}
+                >
+                    <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${createGithubRepo ? 'translate-x-6' : 'translate-x-1'
+                            }`}
+                    />
+                </button>
+            </div>
+
+            {createGithubRepo && (
+                <>
+                    {!githubStatus.connected && (
+                        <div className="flex items-center gap-2 text-xs text-amber-500 bg-amber-500/10 px-3 py-2 rounded-lg">
+                            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                            <span>
+                                No GitHub token configured.{' '}
+                                <Link href="/settings/integrations" className="underline font-medium">
+                                    Add it in Settings → Integrations
+                                </Link>
+                            </span>
+                        </div>
+                    )}
+
+                    {githubStatus.connected && (
+                        <div className="flex items-center gap-2 text-xs text-green-500 bg-green-500/10 px-3 py-2 rounded-lg">
+                            <Github className="w-3.5 h-3.5" />
+                            <span>Connected as <strong>@{githubStatus.username}</strong></span>
+                        </div>
+                    )}
+
+                    <div className="flex gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setIsPrivate(true)}
+                            className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-medium transition-all border ${isPrivate
+                                    ? 'border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--primary)]'
+                                    : 'border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--accent)]'
+                                }`}
+                        >
+                            <Lock className="w-3.5 h-3.5" />
+                            Private
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setIsPrivate(false)}
+                            className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-medium transition-all border ${!isPrivate
+                                    ? 'border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--primary)]'
+                                    : 'border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--accent)]'
+                                }`}
+                        >
+                            <Globe className="w-3.5 h-3.5" />
+                            Public
+                        </button>
+                    </div>
+
+                    <label className="flex items-center gap-3 cursor-pointer group">
+                        <div
+                            className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-colors ${generateReadme
+                                    ? 'bg-[var(--primary)] border-[var(--primary)]'
+                                    : 'border-[var(--border)] group-hover:border-[var(--accent)]'
+                                }`}
+                            onClick={() => setGenerateReadme(!generateReadme)}
+                        >
+                            {generateReadme && (
+                                <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                                </svg>
+                            )}
+                        </div>
+                        <div>
+                            <span className="text-sm font-medium flex items-center gap-1.5">
+                                <FileText className="w-3.5 h-3.5" />
+                                Generate README.md
+                            </span>
+                            <p className="text-xs text-[var(--muted-foreground)]">Auto-detect tech stack and create a professional README</p>
+                        </div>
+                    </label>
+                </>
+            )}
+        </div>
+    );
 
     return (
         <div className="space-y-6 animate-fade-in">
@@ -95,10 +235,10 @@ export default function ProjectsPage() {
             </div>
 
             {/* Create / Import Modal */}
-            {showCreate && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-                    <div className="glass rounded-2xl p-6 w-full max-w-md mx-4 animate-fade-in flex flex-col max-h-[85vh]">
-                        <div className="flex items-center justify-between mb-4">
+            {showCreate && createPortal(
+                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+                    <div className="glass rounded-2xl p-8 w-full max-w-md animate-fade-in flex flex-col max-h-[85vh] shadow-2xl">
+                        <div className="flex items-center justify-between mb-8">
                             <h2 className="text-xl font-semibold">
                                 {createMode === 'new' ? 'Create New Project' : 'Import Existing Project'}
                             </h2>
@@ -119,7 +259,7 @@ export default function ProjectsPage() {
                         </div>
 
                         {createMode === 'new' ? (
-                            <div className="space-y-4">
+                            <div className="space-y-4 overflow-y-auto">
                                 <div>
                                     <label className="block text-sm font-medium mb-1.5">Project Name</label>
                                     <input
@@ -143,6 +283,9 @@ export default function ProjectsPage() {
                                         Agent will run &quot;npm init&quot; and install vitest here.
                                     </p>
                                 </div>
+
+                                {githubOptionsSection}
+
                                 <div className="flex gap-3 pt-2">
                                     <button
                                         onClick={handleCreate}
@@ -151,7 +294,7 @@ export default function ProjectsPage() {
                                         Create Project
                                     </button>
                                     <button
-                                        onClick={() => setShowCreate(false)}
+                                        onClick={resetModal}
                                         className="flex-1 py-2.5 rounded-lg bg-[var(--muted)] text-[var(--muted-foreground)] font-medium hover:bg-[var(--border)] transition-colors"
                                     >
                                         Cancel
@@ -184,9 +327,12 @@ export default function ProjectsPage() {
                                         ))
                                     )}
                                 </div>
+
+                                {githubOptionsSection}
+
                                 <div className="flex justify-end pt-2">
                                     <button
-                                        onClick={() => setShowCreate(false)}
+                                        onClick={resetModal}
                                         className="px-4 py-2 rounded-lg bg-[var(--muted)] text-[var(--muted-foreground)] font-medium hover:bg-[var(--border)] transition-colors text-sm"
                                     >
                                         Cancel
@@ -195,7 +341,8 @@ export default function ProjectsPage() {
                             </div>
                         )}
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
 
             {loading ? (

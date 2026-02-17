@@ -50,7 +50,8 @@ export class PaymentService {
                 slackWebhookUrl: data.slackWebhookUrl,
                 telegramBotToken: data.telegramBotToken,
                 telegramChatId: data.telegramChatId,
-                openaiApiKey: data.openaiApiKey
+                openaiApiKey: data.openaiApiKey,
+                githubToken: data.githubToken,
             }
         });
     }

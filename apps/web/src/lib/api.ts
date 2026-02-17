@@ -5,6 +5,11 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
         ...(options?.headers as Record<string, string>),
     };
 
+    const token = localStorage.getItem('token');
+    if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+    }
+
     if (options?.body && !headers['Content-Type']) {
         headers['Content-Type'] = 'application/json';
     }
@@ -42,6 +47,7 @@ export const api = {
         getGitStatus: (id: string) => request<any>(`/projects/${id}/git-status`),
         getTechStack: (id: string) => request<string[]>(`/projects/${id}/tech-stack`),
         getHealth: (id: string) => request<any>(`/projects/${id}/health`),
+        getGithubStatus: () => request<any>('/projects/github/status'),
         controlDevServer: (id: string, action: 'start' | 'stop') =>
             request<any>(`/projects/${id}/dev-server`, { method: 'POST', body: JSON.stringify({ action }) }),
     },
