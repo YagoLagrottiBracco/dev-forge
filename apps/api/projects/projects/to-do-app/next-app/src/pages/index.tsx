@@ -1,33 +1,29 @@
 import Head from 'next/head';
-import { useRouter } todoList, useTodos } from '../components/ToDoItem';
+import { TodoItem } from '../components/ToDoItem';
 
 export default function Home() {
-  const router = useRouter();
-  const todos = useTodos();
-
   return (
     <div>
       <Head>
-        <title>To Do List</title>
+        <title>Todo List</title>
       </Head>
-
-      <h1>To Do List</h1>
-
-      <ul>
-        {todos.map((todo) => (
-          <li key={todo.id}>
-            <ToDoItem todo={todo} />
-          </li>
-        ))}
-      </ul>
-
-      <button onClick={() => router.push('/add')}>Add Todo</button>
+      <h1>Todo List</h1>
+      <button onClick={() => console.log('Button clicked!')}>Click me!</button>
+      <ToDoItem />
     </div>
   );
 }
 
 export const getServerSideProps = async () => {
-  return {
-    props: {},
-  };
+  try {
+    // TO DO: implement logic to fetch todos from MongoDB Atlas
+    return {
+      props: {},
+    };
+  } catch (error) {
+    console.error(error);
+    return {
+      props: {},
+    };
+  }
 };

@@ -1,29 +1,30 @@
 import React from 'react';
-import { TodoItemProps } from '../types';
+import { Todo } from '../types/todo';
 
 interface Props {
-  todo: TodoItemProps;
+  todo: Todo;
 }
 
-const ToDoItem = ({ todo }: Props) => {
-  const [isCompleted, setIsCompleted] = React.useState(todo.completed);
-
-  const handleToggleCompletion = () => {
-    setIsCompleted(!isCompleted);
-    todo.completed = !todo.completed;
+const ToDoItem: React.FC<Props> = ({ todo }) => {
+  const handleDelete = async () => {
+    try {
+      await fetch('/api/todos', {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(todo),
+      });
+    } catch (error) {
+      console.error(error);
+    }
   };
 
   return (
-    <div className="todo-item">
-      <input
-        type="checkbox"
-        checked={isCompleted}
-        onChange={handleToggleCompletion}
-      />
-      <span style={{ textDecoration: isCompleted ? 'line-through' : 'none' }}>
-        {todo.title}
-      </span>
-      <button onClick={() => todo.remove}>Remove</button>
+    <div>
+      <h2>{todo.title}</h2>
+      <p>{todo.description}</p>
+      <button onClick={handleDelete}>Delete</button>
     </div>
   );
 };
