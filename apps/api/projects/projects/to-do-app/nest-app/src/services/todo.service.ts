@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Document } from 'mongoose';
+import { Todo } from './todo.schema';
 
 @Injectable()
 export class TodoService {
@@ -35,7 +36,15 @@ export class TodoService {
   }
 }
 
-interface Todo {
+// todo.schema.ts
+import { Document, Schema } from 'mongoose';
+
+export const TodoSchema = new Schema({
+  title: String,
+  description: String,
+});
+
+export interface Todo extends Document {
   title: string;
   description: string;
 }

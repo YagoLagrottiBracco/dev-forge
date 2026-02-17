@@ -2,45 +2,45 @@ import { Module } from '@nestjs/common';
 import { TodoService } from './todo.service';
 import { TodoController } from './todo.controller';
 import { TodoModule } from './todo.module';
-import { MicroserviceModule } from '@nestjs/microservices';
+import { GrpcServer } from '@nestjs/microservices';
+import { ShardManager } from '@sharded-graphql/shard-manager';
 
 @Module({
   imports: [
     TodoModule,
-    MicroserviceModule.forRoot([
-      {
-        name: 'todo',
-        transport: 'grpc',
-        options: {
-          url: 'mongodb+srv://user:password@cluster0-shard-00-00-7zg3y.mongodb.net/todo-list?retryWrites=true&w=majority',
-        },
-      },
-    ]),
+    GrpcServer.registerMicroservice({
+      name: 'todo',
+      transport: GrpcTransport.TCP,
+    }),
   ],
-  controllers: [TodoController],
-  providers: [TodoService],
 })
 export class TodoMicroserviceModule {}
+
 import { Module } from '@nestjs/common';
 import { TodoService } from './todo.service';
 import { TodoController } from './todo.controller';
 import { TodoModule } from './todo.module';
-import { MicroserviceModule } from '@nestjs/microservices';
 
 @Module({
-  imports: [
-    TodoModule,
-    MicroserviceModule.forRoot([
-      {
-        name: 'todo',
-        transport: 'grpc',
-        options: {
-          url: 'mongodb+srv://user:password@cluster0-shard-00-00-7zg3y.mongodb.net/todo-list?retryWrites=true&w=majority',
-        },
-      },
-    ]),
-  ],
+  imports: [TodoModule],
   controllers: [TodoController],
   providers: [TodoService],
 })
-export class TodoMicroserviceModule {}
+export class TodoModule {}
+
+import { Module } from '@nestjs/common';
+import { TodoService } from './todo.service';
+import { TodoController } from './todo.controller';
+import { TodoModule } from './todo.module';
+
+const todoMicroservice = {
+  name: 'todo',
+  transport: GrpcTransport.TCP,
+};
+
+export const todoGrpcConfig = {
+  transport: GrpcTransport.TCP,
+  options: {
+    shardedManager: new ShardManager(),
+  },
+};
