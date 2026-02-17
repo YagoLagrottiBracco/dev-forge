@@ -22,7 +22,7 @@ export class TodoService {
     return await this.todoModel.findById(id).exec();
   }
 
-  async update(id: string, todo: Partial<Todo>): Promise<Todo> {
+  async update(id: string, todo: Todo): Promise<Todo | null> {
     const existingTodo = await this.findOne(id);
     if (!existingTodo) {
       throw new Error(`Todo with id ${id} does not exist`);
@@ -35,7 +35,7 @@ export class TodoService {
   }
 }
 
-interface Todo extends Document {
+interface Todo {
   title: string;
-  description?: string;
+  description: string;
 }
