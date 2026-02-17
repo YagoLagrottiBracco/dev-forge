@@ -1,30 +1,14 @@
 import React from 'react';
-import { Todo } from '../types/todo';
+import { TodoItemProps } from '../types';
 
-interface Props {
-  todo: Todo;
-}
+interface Props extends TodoItemProps {}
 
-const ToDoItem: React.FC<Props> = ({ todo }) => {
-  const handleDelete = async () => {
-    try {
-      await fetch('/api/todos', {
-        method: 'DELETE',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(todo),
-      });
-    } catch (error) {
-      console.error(error);
-    }
-  };
-
+const ToDoItem: React.FC<Props> = ({ item, onDelete }) => {
   return (
     <div>
-      <h2>{todo.title}</h2>
-      <p>{todo.description}</p>
-      <button onClick={handleDelete}>Delete</button>
+      <h2>{item.title}</h2>
+      <p>{item.description}</p>
+      <button onClick={onDelete}>Delete</button>
     </div>
   );
 };
