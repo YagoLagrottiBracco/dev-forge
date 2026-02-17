@@ -8,6 +8,10 @@ import { AgentModule } from './agent/agent.module';
 import { ApprovalModule } from './approval/approval.module';
 import { QueueModule } from './queue/queue.module';
 import { EventsGatewayModule } from './gateway/events-gateway.module';
+import { VectorStoreModule } from './vector-store/vector-store.module';
+import { PaymentModule } from './payment/payment.module';
+import { AuthModule } from './auth/auth.module';
+import { UsersModule } from './users/users.module';
 
 @Module({
     imports: [
@@ -33,6 +37,12 @@ import { EventsGatewayModule } from './gateway/events-gateway.module';
         ApprovalModule,
         QueueModule,
         EventsGatewayModule,
+        QueueModule,
+        EventsGatewayModule,
+        VectorStoreModule,
+        PaymentModule,
+        AuthModule,
+        UsersModule,
     ],
 })
 export class AppModule { }

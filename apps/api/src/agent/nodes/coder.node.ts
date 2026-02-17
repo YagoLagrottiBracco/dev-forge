@@ -1,33 +1,18 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { DynamicStructuredTool } from '@langchain/core/tools';
 import { TaskState } from '../state';
 import { FileSystemTool } from '../tools/filesystem.tool';
 import { GitTool } from '../tools/git.tool';
 import { EventsGateway } from '../../gateway/events.gateway';
 import { PrismaService } from '../../prisma/prisma.service';
 
-const MAX_SELF_HEAL_RETRIES = 3;
-
-const CODER_SYSTEM_PROMPT = `You are an expert Software Developer. You have access to the following tools to implement code:
-
-1. readFile(path) - Read a file from the project
-2. writeFile(path, content) - Write/create a file in the project
-3. listDirectory(path) - List files in a directory
-4. execCommand(command) - Execute a shell command (e.g., npm test, npm run build)
-
-Rules:
-1. Implement ALL files listed in the spec's filesToCreate.
-2. Write production-quality code with proper error handling.
-3. After writing all files, run tests if a test framework is configured.
-4. If tests fail, fix the code and re-run tests.
-5. Always use relative paths from the project root.
-6. Do NOT modify files outside the project directory.`;
-
 /**
- * Coder Node: Uses Qwen2.5-Coder to implement files from the approved spec.
- * Has real filesystem access (sandboxed) and can run commands.
+ * Coder Node: Implements files from the approved spec using prompt-based generation.
+ * 
+ * Instead of relying on tool calling (which small models like Llama 3.2 3B don't support),
+ * we ask the LLM to generate each file's content ONE AT A TIME and then write it directly
+ * using the FileSystemTool.
  */
 @Injectable()
 export class CoderNode {
@@ -38,9 +23,9 @@ export class CoderNode {
         private readonly gateway: EventsGateway,
     ) { }
 
-    createNode(llm: BaseChatModel, fsTool: FileSystemTool, gitTool: GitTool) {
+    createNode(llm: BaseChatModel, fsTool: FileSystemTool, gitTool: GitTool, role: string = 'Full Stack Developer') {
         return async (state: TaskState): Promise<Partial<TaskState>> => {
-            this.log(state, 'Starting code implementation...');
+            this.log(state, `Starting code implementation as ${role}...`);
 
             // Update task status
             await this.prisma.task.update({
@@ -57,180 +42,155 @@ export class CoderNode {
                 this.log(state, `Created and checked out branch: ${state.taskBranch}`);
             }
 
-            const errorContext = state.currentError
-                ? `\n\nPREVIOUS ATTEMPT FAILED with error:\n${state.currentError}\n\nPlease fix the issues and try again.`
-                : '';
+            const spec = state.spec;
+            if (!spec) throw new Error('No spec available for coding.');
 
-            const spec = state.spec!;
-            const filesDescription = spec.filesToCreate
-                .map((f) => `- ${f.path}: ${f.description} (${f.language})`)
-                .join('\n');
+            // Determine if this is a Granular Review (Partial Regeneration)
+            const specificFeedback = state.specificFeedback || {};
+            const filesToProcess = (Object.keys(specificFeedback).length > 0)
+                ? spec.filesToCreate.filter(f => specificFeedback[f.path])
+                : spec.filesToCreate;
 
-            // Create LangChain tools for the LLM
-            const tools = this.createTools(fsTool, state);
-
-            // Bind tools to the model
-            const modelWithTools = llm.bindTools(tools);
-
-            const messages = [
-                new SystemMessage(CODER_SYSTEM_PROMPT),
-                new HumanMessage(
-                    `Implement the following files for the task: "${state.taskInput}"
-
-Technical Requirements:
-${JSON.stringify(spec.technicalRequirements, null, 2)}
-
-Files to create:
-${filesDescription}
-
-Mermaid Architecture:
-\`\`\`mermaid
-${spec.mermaidGraph}
-\`\`\`
-${errorContext}
-
-Start implementing now. Use the tools to write each file.`,
-                ),
-            ];
+            if (Object.keys(specificFeedback).length > 0) {
+                this.log(state, `Granular Review: Regenerating ${filesToProcess.length} files based on feedback.`);
+            } else {
+                this.log(state, `Implementing ${filesToProcess.length} files...`);
+            }
 
             const filesModified: string[] = [];
 
-            try {
-                // Agent loop: let the LLM call tools iteratively
-                let response = await modelWithTools.invoke(messages);
-                messages.push(response);
+            // Execute in parallel (limit concurrency in production, but okay for MVP)
+            await Promise.all(
+                filesToProcess.map(async (filePlan) => {
+                    this.log(state, `Generating file: ${filePlan.path} (${filePlan.language})...`);
 
-                let iterations = 0;
-                const maxIterations = 50; // Safety limit
+                    try {
+                        const fileFeedback = specificFeedback[filePlan.path]
+                            ? `\n\nFEEDBACK FOR THIS FILE: "${specificFeedback[filePlan.path]}"\nRefactor the code to address this feedback.`
+                            : '';
 
-                while (response.tool_calls && response.tool_calls.length > 0 && iterations < maxIterations) {
-                    iterations++;
+                        const retryContext = state.currentError && !fileFeedback
+                            ? `\n\nPREVIOUS ERROR: ${state.currentError}\nFix this error.`
+                            : '';
 
-                    for (const toolCall of response.tool_calls) {
-                        this.log(state, `Calling tool: ${toolCall.name}(${JSON.stringify(toolCall.args).substring(0, 100)}...)`);
+                        const allFiles = spec.filesToCreate
+                            .map((f) => `- ${f.path}: ${f.description} (${f.language})`)
+                            .join('\n');
 
-                        const tool = tools.find((t) => t.name === toolCall.name);
-                        if (!tool) {
-                            this.log(state, `Unknown tool: ${toolCall.name}`, 'warn');
-                            continue;
+                        const systemPrompt = `You are an expert ${role}. Generate the COMPLETE content of a single file.
+
+CRITICAL RULES:
+1. Output ONLY the file content, nothing else.
+2. Do NOT wrap the output in markdown code blocks.
+3. Do NOT include explanations, comments about what you're doing, or any text before/after the code.
+4. The output will be saved directly as the file, so it must be valid ${filePlan.language} code.
+5. Write production-quality code with proper imports, error handling, and types.`;
+
+                        const userPrompt = `Generate the file: ${filePlan.path}
+Description: ${filePlan.description}
+Language: ${filePlan.language}
+
+This file is part of a larger task: "${state.taskInput}"
+
+All files in this project:
+${allFiles}
+
+Technical Requirements:
+${JSON.stringify(spec.technicalRequirements, null, 2)}
+${fileFeedback || retryContext}
+
+Output ONLY the raw file content:`;
+
+                        const response = await llm.invoke([
+                            new SystemMessage(systemPrompt),
+                            new HumanMessage(userPrompt),
+                        ]);
+
+                        let content = typeof response.content === 'string'
+                            ? response.content
+                            : JSON.stringify(response.content);
+
+                        // Strip markdown code blocks if the model wrapped the output
+                        content = this.stripCodeBlocks(content, filePlan.language);
+
+                        if (content.trim()) {
+                            await fsTool.writeFile(state.projectPath, filePlan.path, content.trim());
+                            filesModified.push(filePlan.path);
+                            this.log(state, `✅ Wrote file: ${filePlan.path} (${content.trim().length} chars)`);
+                        } else {
+                            this.log(state, `⚠️ Empty content for ${filePlan.path}, skipping.`, 'warn');
                         }
-
-                        try {
-                            const result = await tool.invoke(toolCall.args);
-                            if (toolCall.name === 'writeFile') {
-                                filesModified.push(toolCall.args.path);
-                            }
-                            messages.push(new HumanMessage(`Tool ${toolCall.name} result: ${result}`));
-                        } catch (error) {
-                            const errMsg = error instanceof Error ? error.message : String(error);
-                            messages.push(new HumanMessage(`Tool ${toolCall.name} error: ${errMsg}`));
-                            this.log(state, `Tool error: ${errMsg}`, 'error');
-                        }
+                    } catch (error) {
+                        const errMsg = error instanceof Error ? error.message : String(error);
+                        this.log(state, `❌ Failed to generate ${filePlan.path}: ${errMsg}`, 'error');
                     }
+                })
+            );
 
-                    response = await modelWithTools.invoke(messages);
-                    messages.push(response);
-                }
-
-                // Commit changes
-                if (filesModified.length > 0) {
+            // Commit changes
+            if (filesModified.length > 0) {
+                try {
                     await gitTool.commitAll(
                         state.projectPath,
                         `feat(agent): implement task ${state.taskId} - ${state.taskInput.substring(0, 50)}`,
                     );
                     this.log(state, `Committed ${filesModified.length} files to branch ${state.taskBranch}`);
+                } catch (error) {
+                    this.log(state, `Git commit failed: ${error}`, 'warn');
                 }
-
-                this.log(state, `Implementation complete. ${filesModified.length} files modified.`);
-
-                return {
-                    messages: [response],
-                    filesModified,
-                    currentError: '',
-                    retryCount: 0,
-                };
-            } catch (error) {
-                const errMsg = error instanceof Error ? error.message : String(error);
-                this.log(state, `Coding failed: ${errMsg}`, 'error');
-
-                return {
-                    currentError: errMsg,
-                    filesModified,
-                    retryCount: (state.retryCount || 0) + 1,
-                };
             }
+
+            this.log(state, `Implementation complete. ${filesModified.length}/${spec.filesToCreate.length} files written.`);
+
+            return {
+                filesModified,
+                currentError: filesModified.length === 0 ? 'No files were generated' : '',
+                retryCount: filesModified.length === 0 ? (state.retryCount || 0) + 1 : 0,
+            };
         };
     }
 
-    private createTools(fsTool: FileSystemTool, state: TaskState): DynamicStructuredTool[] {
-        return [
-            new DynamicStructuredTool({
-                name: 'readFile',
-                description: 'Read the contents of a file in the project',
-                schema: {
-                    type: 'object' as const,
-                    properties: {
-                        path: { type: 'string', description: 'Relative path to the file' },
-                    },
-                    required: ['path'],
-                } as any,
-                func: async ({ path }: { path: string }) => {
-                    return fsTool.readFile(state.projectPath, path);
-                },
-            }),
-            new DynamicStructuredTool({
-                name: 'writeFile',
-                description: 'Write content to a file in the project (creates directories as needed)',
-                schema: {
-                    type: 'object' as const,
-                    properties: {
-                        path: { type: 'string', description: 'Relative path to the file' },
-                        content: { type: 'string', description: 'File content to write' },
-                    },
-                    required: ['path', 'content'],
-                } as any,
-                func: async ({ path, content }: { path: string; content: string }) => {
-                    return fsTool.writeFile(state.projectPath, path, content);
-                },
-            }),
-            new DynamicStructuredTool({
-                name: 'listDirectory',
-                description: 'List files and directories in a project path',
-                schema: {
-                    type: 'object' as const,
-                    properties: {
-                        path: { type: 'string', description: 'Relative path to the directory (use "." for root)' },
-                    },
-                    required: ['path'],
-                } as any,
-                func: async ({ path }: { path: string }) => {
-                    return fsTool.listDirectory(state.projectPath, path);
-                },
-            }),
-            new DynamicStructuredTool({
-                name: 'execCommand',
-                description: 'Execute a shell command in the project directory (e.g., npm test, npm run build)',
-                schema: {
-                    type: 'object' as const,
-                    properties: {
-                        command: { type: 'string', description: 'Shell command to execute' },
-                    },
-                    required: ['command'],
-                } as any,
-                func: async ({ command }: { command: string }) => {
-                    return fsTool.execCommand(state.projectPath, command);
-                },
-            }),
-        ];
+    /**
+     * Strip markdown code block wrappers if the LLM added them despite instructions.
+     */
+    private stripCodeBlocks(content: string, language: string): string {
+        // Match ```language ... ``` or ``` ... ```
+        const codeBlockRegex = new RegExp(
+            '^\\s*```(?:' + language + '|\\w*)?\\s*\\n([\\s\\S]*?)\\n\\s*```\\s*$',
+        );
+        const match = content.match(codeBlockRegex);
+        if (match) {
+            return match[1];
+        }
+
+        // Also handle case where it starts with ``` but doesn't end with it
+        if (content.trim().startsWith('```')) {
+            const lines = content.trim().split('\n');
+            // Remove first line (```lang) and last line if it's ```)
+            lines.shift();
+            if (lines[lines.length - 1]?.trim() === '```') {
+                lines.pop();
+            }
+            return lines.join('\n');
+        }
+
+        return content;
     }
 
     private log(state: TaskState, message: string, level: 'info' | 'warn' | 'error' = 'info') {
-        this.logger[level](`[Task ${state.taskId}] ${message}`);
-        this.gateway.emitAgentLog(state.taskId, state.runId, {
+        const method = level === 'info' ? 'log' : level;
+        this.logger[method](`[Task ${state.taskId}] ${message}`);
+        const entry = {
             timestamp: new Date().toISOString(),
             node: 'coder',
             level,
             message,
-        });
+        };
+        this.gateway.emitAgentLog(state.taskId, state.runId, entry);
+        // Persist to DB (fire-and-forget)
+        this.prisma.$executeRaw`
+            UPDATE agent_runs SET logs = logs || ${JSON.stringify(entry)}::jsonb
+            WHERE task_id = ${state.taskId} AND finished_at IS NULL
+        `.catch(() => { });
     }
 }

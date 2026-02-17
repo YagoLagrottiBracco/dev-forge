@@ -11,6 +11,26 @@ export class ProjectsController {
         return this.service.findAll();
     }
 
+    @Get('available')
+    listAvailable() {
+        return this.service.listAvailable();
+    }
+
+    @Post('import')
+    import(@Body() dto: { name: string; pathToLocalRepo: string }) {
+        return this.service.import(dto);
+    }
+
+    @Post(':id/commit')
+    commit(@Param('id') id: string, @Body() body: { message: string }) {
+        return this.service.commit(id, body.message || 'Update from DevForge');
+    }
+
+    @Post(':id/push')
+    push(@Param('id') id: string) {
+        return this.service.push(id);
+    }
+
     @Get(':id')
     findOne(@Param('id') id: string) {
         return this.service.findOne(id);
@@ -29,5 +49,25 @@ export class ProjectsController {
     @Delete(':id')
     remove(@Param('id') id: string) {
         return this.service.remove(id);
+    }
+
+    @Get(':id/git-status')
+    getGitStatus(@Param('id') id: string) {
+        return this.service.getGitStatus(id);
+    }
+
+    @Get(':id/tech-stack')
+    getTechStack(@Param('id') id: string) {
+        return this.service.analyzeTechStack(id);
+    }
+
+    @Get(':id/health')
+    getHealth(@Param('id') id: string) {
+        return this.service.getHealth(id);
+    }
+
+    @Post(':id/dev-server')
+    controlDevServer(@Param('id') id: string, @Body() body: { action: 'start' | 'stop' }) {
+        return this.service.controlDevServer(id, body.action);
     }
 }

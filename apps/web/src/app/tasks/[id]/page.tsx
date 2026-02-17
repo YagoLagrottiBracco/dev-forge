@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { MermaidViewer } from '@/components/mermaid/mermaid-viewer';
 import { TerminalStream } from '@/components/terminal/terminal-stream';
+import { FilePreviewModal } from '@/components/modals/file-preview-modal';
 import {
     ArrowLeft,
     CheckCircle2,
@@ -14,8 +15,23 @@ import {
     Clock,
     Bot,
     Send,
+    Activity,
+    Eye,
+    ChevronRight,
+    AlertCircle,
 } from 'lucide-react';
 import Link from 'next/link';
+
+interface AgentRun {
+    id: string;
+    status: string;
+    currentNode: string | null;
+    stepsCompleted: number;
+    logs: any[];
+    startedAt: string;
+    finishedAt: string | null;
+    checkpointData?: any;
+}
 
 export default function TaskDetailPage() {
     const params = useParams();
@@ -26,7 +42,18 @@ export default function TaskDetailPage() {
     const [loading, setLoading] = useState(true);
     const [feedback, setFeedback] = useState('');
     const [acting, setActing] = useState(false);
-    const [activeTab, setActiveTab] = useState<'spec' | 'logs'>('spec');
+    const [activeTab, setActiveTab] = useState<'spec' | 'logs' | 'runs'>('spec');
+    const [runs, setRuns] = useState<AgentRun[]>([]);
+    const [runsLoading, setRunsLoading] = useState(false);
+
+    // File preview modal state
+    const [previewFile, setPreviewFile] = useState<{
+        path: string;
+        language: string;
+        description: string;
+    } | null>(null);
+    const [previewContent, setPreviewContent] = useState<string | null>(null);
+    const [previewLoading, setPreviewLoading] = useState(false);
 
     const load = async () => {
         const [taskData, approvalData] = await Promise.all([
@@ -38,7 +65,25 @@ export default function TaskDetailPage() {
         setLoading(false);
     };
 
+    const loadRuns = useCallback(async () => {
+        setRunsLoading(true);
+        try {
+            const data = await api.tasks.getRuns(taskId);
+            setRuns(data);
+        } catch {
+            // ignore
+        } finally {
+            setRunsLoading(false);
+        }
+    }, [taskId]);
+
     useEffect(() => { load(); }, [taskId]);
+
+    useEffect(() => {
+        if (activeTab === 'runs') {
+            loadRuns();
+        }
+    }, [activeTab, loadRuns]);
 
     const handleApprove = async () => {
         setActing(true);
@@ -62,6 +107,37 @@ export default function TaskDetailPage() {
         }
     };
 
+    const handleCommit = async () => {
+        // eslint-disable-next-line no-alert
+        const message = prompt('Commit message:', `Task ${task.title} completed`);
+        if (!message) return;
+        setActing(true);
+        try {
+            await api.projects.commit(task.projectId, message);
+            // eslint-disable-next-line no-alert
+            alert('Changes committed successfully!');
+        } catch (e: any) {
+            // eslint-disable-next-line no-alert
+            alert(`Commit failed: ${e.message}`);
+        } finally {
+            setActing(false);
+        }
+    };
+
+    const handleFileClick = async (file: { path: string; language: string; description: string }) => {
+        setPreviewFile(file);
+        setPreviewContent(null);
+        setPreviewLoading(true);
+        try {
+            const data = await api.tasks.getFileContent(taskId, file.path);
+            setPreviewContent(data.content);
+        } catch {
+            setPreviewContent(null);
+        } finally {
+            setPreviewLoading(false);
+        }
+    };
+
     if (loading) {
         return (
             <div className="h-[80vh] flex items-center justify-center text-[var(--muted-foreground)]">
@@ -80,6 +156,26 @@ export default function TaskDetailPage() {
         QA: 'bg-orange-500',
         DONE: 'bg-green-500',
     };
+
+    const runStatusColors: Record<string, string> = {
+        RUNNING: 'text-blue-400',
+        WAITING_APPROVAL: 'text-purple-400',
+        COMPLETED: 'text-green-400',
+        FAILED: 'text-red-400',
+    };
+
+    const nodeColors: Record<string, string> = {
+        architect: 'text-amber-400',
+        coder: 'text-blue-400',
+        qa_vision: 'text-orange-400',
+        system: 'text-purple-400',
+    };
+
+    const tabs = [
+        { key: 'spec' as const, label: 'Architecture Spec', icon: Bot },
+        { key: 'logs' as const, label: 'Agent Logs', icon: Activity },
+        { key: 'runs' as const, label: 'Agent Runs', icon: Eye },
+    ];
 
     return (
         <div className="space-y-6 animate-fade-in max-w-6xl mx-auto">
@@ -111,6 +207,16 @@ export default function TaskDetailPage() {
                         </div>
                     </div>
                 </div>
+                {task.status === 'DONE' && (
+                    <button
+                        onClick={handleCommit}
+                        disabled={acting}
+                        className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors disabled:opacity-50"
+                    >
+                        <GitBranch className="w-4 h-4" />
+                        {acting ? 'Committing...' : 'Commit Changes'}
+                    </button>
+                )}
             </div>
 
             {/* Description */}
@@ -121,29 +227,56 @@ export default function TaskDetailPage() {
 
             {/* Tabs */}
             <div className="flex gap-1 bg-[var(--muted)] rounded-lg p-1 w-fit">
-                <button
-                    onClick={() => setActiveTab('spec')}
-                    className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${activeTab === 'spec'
+                {tabs.map(tab => (
+                    <button
+                        key={tab.key}
+                        onClick={() => setActiveTab(tab.key)}
+                        className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${activeTab === tab.key
                             ? 'bg-[var(--card)] text-[var(--foreground)] shadow-sm'
                             : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
-                        }`}
-                >
-                    Architecture Spec
-                </button>
-                <button
-                    onClick={() => setActiveTab('logs')}
-                    className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${activeTab === 'logs'
-                            ? 'bg-[var(--card)] text-[var(--foreground)] shadow-sm'
-                            : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
-                        }`}
-                >
-                    Agent Logs
-                </button>
+                            }`}
+                    >
+                        <tab.icon className="w-4 h-4" />
+                        {tab.label}
+                    </button>
+                ))}
             </div>
 
             {/* Tab Content */}
             {activeTab === 'spec' ? (
                 <div className="space-y-6">
+                    {/* Logical Summary */}
+                    {spec && (
+                        <div className="glass rounded-xl p-5">
+                            <h3 className="text-sm font-semibold mb-3 flex items-center gap-2">
+                                <Bot className="w-4 h-4 text-[var(--accent)]" /> Plan Summary
+                            </h3>
+                            <div className="text-sm space-y-2 text-[var(--muted-foreground)]">
+                                {spec.technicalRequirements && (
+                                    <div className="space-y-1.5">
+                                        {spec.technicalRequirements.framework && (
+                                            <p><span className="text-[var(--foreground)] font-medium">Framework:</span> {spec.technicalRequirements.framework}</p>
+                                        )}
+                                        {spec.technicalRequirements.architecture && (
+                                            <p><span className="text-[var(--foreground)] font-medium">Architecture:</span> {spec.technicalRequirements.architecture}</p>
+                                        )}
+                                        {spec.technicalRequirements.dependencies && Array.isArray(spec.technicalRequirements.dependencies) && spec.technicalRequirements.dependencies.length > 0 && (
+                                            <p><span className="text-[var(--foreground)] font-medium">Dependencies:</span> {spec.technicalRequirements.dependencies.join(', ')}</p>
+                                        )}
+                                        {spec.technicalRequirements.notes && (
+                                            <p><span className="text-[var(--foreground)] font-medium">Notes:</span> {spec.technicalRequirements.notes}</p>
+                                        )}
+                                    </div>
+                                )}
+                                {spec.filesToCreate && (
+                                    <p className="mt-2 pt-2 border-t border-[var(--border)] text-xs">
+                                        📁 {Array.isArray(spec.filesToCreate) ? spec.filesToCreate.length : 0} files planned for creation
+                                    </p>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
                     {/* Mermaid Diagram */}
                     {spec?.mermaidGraph && (
                         <div className="glass rounded-xl p-5">
@@ -158,20 +291,27 @@ export default function TaskDetailPage() {
                     {spec?.filesToCreate && (
                         <div className="glass rounded-xl p-5">
                             <h3 className="text-sm font-semibold mb-4 flex items-center gap-2">
-                                <FileCode2 className="w-4 h-4 text-[var(--accent)]" /> Files to Create ({spec.filesToCreate.length})
+                                <FileCode2 className="w-4 h-4 text-[var(--accent)]" /> Files to Create ({Array.isArray(spec.filesToCreate) ? spec.filesToCreate.length : 0})
                             </h3>
                             <div className="space-y-2">
                                 {(Array.isArray(spec.filesToCreate) ? spec.filesToCreate : []).map((file: any, i: number) => (
-                                    <div key={i} className="flex items-start gap-3 p-3 rounded-lg bg-[var(--muted)]/50">
-                                        <FileCode2 className="w-4 h-4 mt-0.5 text-[var(--muted-foreground)]" />
-                                        <div>
-                                            <p className="text-sm font-mono font-medium">{file.path}</p>
+                                    <button
+                                        key={i}
+                                        onClick={() => handleFileClick(file)}
+                                        className="w-full flex items-start gap-3 p-3 rounded-lg bg-[var(--muted)]/50 hover:bg-[var(--muted)]/80 transition-colors text-left group cursor-pointer"
+                                    >
+                                        <FileCode2 className="w-4 h-4 mt-0.5 text-[var(--muted-foreground)] group-hover:text-[var(--accent)] transition-colors" />
+                                        <div className="min-w-0 flex-1">
+                                            <p className="text-sm font-mono font-medium group-hover:text-[var(--accent)] transition-colors">{file.path}</p>
                                             <p className="text-xs text-[var(--muted-foreground)] mt-0.5">{file.description}</p>
                                         </div>
-                                        <span className="ml-auto text-[10px] px-2 py-0.5 rounded bg-[var(--muted)] text-[var(--muted-foreground)]">
-                                            {file.language}
-                                        </span>
-                                    </div>
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-[10px] px-2 py-0.5 rounded bg-[var(--muted)] text-[var(--muted-foreground)]">
+                                                {file.language}
+                                            </span>
+                                            <ChevronRight className="w-4 h-4 text-[var(--muted-foreground)] opacity-0 group-hover:opacity-100 transition-opacity" />
+                                        </div>
+                                    </button>
                                 ))}
                             </div>
                         </div>
@@ -228,9 +368,108 @@ export default function TaskDetailPage() {
                         </div>
                     )}
                 </div>
-            ) : (
+            ) : activeTab === 'logs' ? (
                 <TerminalStream taskId={taskId} />
+            ) : (
+                /* Agent Runs Tab */
+                <div className="space-y-4">
+                    {runsLoading ? (
+                        <div className="text-center py-12 glass rounded-xl text-[var(--muted-foreground)]">
+                            <Bot className="w-8 h-8 mx-auto mb-3 animate-pulse" />
+                            <p className="text-sm">Loading agent runs...</p>
+                        </div>
+                    ) : runs.length === 0 ? (
+                        <div className="text-center py-12 glass rounded-xl text-[var(--muted-foreground)]">
+                            <Bot className="w-8 h-8 mx-auto mb-3 opacity-30" />
+                            <p className="text-sm">No agent runs yet</p>
+                            <p className="text-xs mt-1">Runs appear when the AI agent processes this task</p>
+                        </div>
+                    ) : (
+                        runs.map((run) => (
+                            <div key={run.id} className="glass rounded-xl overflow-hidden">
+
+                                {/* QA Summary Highlight */}
+                                {run.checkpointData?.qa_summary && (
+                                    <div className={`px-5 py-3 border-b border-[var(--border)] ${run.checkpointData.qa_summary.includes('Passed') ? 'bg-green-500/10' : 'bg-red-500/10'}`}>
+                                        <h4 className="text-sm font-semibold mb-2 flex items-center gap-2">
+                                            <Bot className="w-4 h-4" /> QA TDD Report
+                                        </h4>
+                                        <pre className="text-xs font-mono whitespace-pre-wrap opacity-90 overflow-x-auto">
+                                            {run.checkpointData.qa_summary}
+                                        </pre>
+                                    </div>
+                                )}
+
+                                {/* Run Header */}
+                                <div className="flex items-center justify-between px-5 py-3 bg-[#1a1a1a] border-b border-[var(--border)]">
+                                    <div className="flex items-center gap-3">
+                                        <span className={`font-medium text-sm ${runStatusColors[run.status] || 'text-gray-400'}`}>
+                                            {run.status === 'RUNNING' && '⚡'}
+                                            {run.status === 'COMPLETED' && '✅'}
+                                            {run.status === 'FAILED' && '❌'}
+                                            {run.status === 'WAITING_APPROVAL' && '⏳'}
+                                            {' '}{run.status}
+                                        </span>
+                                        {run.currentNode && (
+                                            <span className="text-xs text-[var(--muted-foreground)]">
+                                                Node: <span className={nodeColors[run.currentNode] || ''}>{run.currentNode}</span>
+                                            </span>
+                                        )}
+                                        <span className="text-xs text-[var(--muted-foreground)]">
+                                            {run.stepsCompleted} steps
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center gap-3 text-xs text-[var(--muted-foreground)]">
+                                        <span>
+                                            <Clock className="w-3 h-3 inline mr-1" />
+                                            {new Date(run.startedAt).toLocaleString()}
+                                        </span>
+                                        {run.finishedAt && (
+                                            <span>
+                                                → {new Date(run.finishedAt).toLocaleTimeString()}
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* Run Logs */}
+                                <div className="p-4 max-h-[300px] overflow-y-auto">
+                                    {Array.isArray(run.logs) && run.logs.length > 0 ? (
+                                        run.logs.map((log: any, i: number) => (
+                                            <div key={i} className="flex gap-2 py-0.5">
+                                                <span className="text-[var(--muted-foreground)] text-xs w-[75px] shrink-0 font-mono">
+                                                    {new Date(log.timestamp).toLocaleTimeString()}
+                                                </span>
+                                                <span className={`text-xs w-[80px] shrink-0 font-medium ${nodeColors[log.node] || 'text-gray-400'}`}>
+                                                    [{log.node}]
+                                                </span>
+                                                <span className={`text-xs ${log.level === 'error' ? 'text-red-400' : log.level === 'warn' ? 'text-yellow-400' : ''}`}>
+                                                    {log.message}
+                                                </span>
+                                            </div>
+                                        ))
+                                    ) : (
+                                        <p className="text-xs text-[var(--muted-foreground)] text-center py-4">
+                                            No logs recorded for this run
+                                        </p>
+                                    )}
+                                </div>
+                            </div>
+                        ))
+                    )}
+                </div>
             )}
+
+            {/* File Preview Modal */}
+            <FilePreviewModal
+                isOpen={!!previewFile}
+                onClose={() => setPreviewFile(null)}
+                filePath={previewFile?.path || ''}
+                language={previewFile?.language || ''}
+                description={previewFile?.description || ''}
+                content={previewContent}
+                loading={previewLoading}
+            />
         </div>
     );
 }

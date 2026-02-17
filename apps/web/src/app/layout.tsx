@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
-import { Sidebar } from '@/components/layout/sidebar';
+import { AppShell } from '@/components/layout/app-shell';
+import { Providers } from '@/components/providers';
 
 export const metadata: Metadata = {
     title: 'DEV-FORGE | AI Software Factory',
@@ -17,12 +18,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 />
             </head>
             <body className="min-h-screen antialiased">
-                <div className="flex h-screen overflow-hidden">
-                    <Sidebar />
-                    <main className="flex-1 overflow-y-auto">
-                        <div className="p-8">{children}</div>
-                    </main>
-                </div>
+                <Providers>
+                    <AppShell>
+                        {children}
+                    </AppShell>
+                </Providers>
             </body>
         </html>
     );

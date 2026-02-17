@@ -6,6 +6,9 @@ import { AgentService } from '../agent/agent.service';
 export interface AgentJobData {
     taskId: string;
     projectId: string;
+    action?: 'START' | 'RESUME';
+    approved?: boolean;
+    feedback?: string;
 }
 
 /**
@@ -23,13 +26,20 @@ export class AgentProcessor extends WorkerHost {
     }
 
     async process(job: Job<AgentJobData>): Promise<string> {
-        const { taskId } = job.data;
-        this.logger.log(`Processing agent job for task: ${taskId}`);
+        const { taskId, action = 'START', approved, feedback } = job.data;
+        this.logger.log(`Processing agent job for task: ${taskId} [${action}]`);
 
         try {
-            const threadId = await this.agentService.startAgentRun(taskId);
-            this.logger.log(`Agent run started with thread: ${threadId}`);
-            return threadId;
+            if (action === 'RESUME') {
+                if (approved === undefined) throw new Error('Resume action requires approved status');
+                await this.agentService.resumeAfterApproval(taskId, approved, feedback);
+                this.logger.log(`Agent run resumed for task: ${taskId}`);
+                return `resumed-${taskId}`;
+            } else {
+                const threadId = await this.agentService.startAgentRun(taskId);
+                this.logger.log(`Agent run started with thread: ${threadId}`);
+                return threadId;
+            }
         } catch (error) {
             this.logger.error(`Agent job failed for task ${taskId}: ${error}`);
             throw error;

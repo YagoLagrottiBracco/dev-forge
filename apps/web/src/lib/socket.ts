@@ -30,3 +30,13 @@ export function leaveTaskRoom(taskId: string) {
     const s = getSocket();
     s.emit('task:leave', { taskId });
 }
+
+export function joinProjectRoom(projectId: string) {
+    const s = getSocket();
+    s.emit('project:join', { projectId });
+}
+
+export function leaveProjectRoom(projectId: string) {
+    const s = getSocket();
+    s.emit('project:leave', { projectId });
+}

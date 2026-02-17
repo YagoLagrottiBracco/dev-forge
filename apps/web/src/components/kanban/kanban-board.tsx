@@ -12,7 +12,7 @@ import {
     type DragStartEvent,
 } from '@dnd-kit/core';
 import { KanbanColumn } from './kanban-column';
-import { KanbanCard } from './kanban-card';
+import { KanbanCard, KanbanCardOverlay } from './kanban-card';
 
 const COLUMNS = [
     { id: 'TODO', label: 'To Do', color: 'var(--status-todo)' },
@@ -26,14 +26,15 @@ const COLUMNS = [
 interface KanbanBoardProps {
     tasks: any[];
     onStatusChange: (taskId: string, newStatus: string) => void;
+    onDeleteTask: (taskId: string) => void;
 }
 
-export function KanbanBoard({ tasks, onStatusChange }: KanbanBoardProps) {
+export function KanbanBoard({ tasks, onStatusChange, onDeleteTask }: KanbanBoardProps) {
     const [activeTask, setActiveTask] = useState<any>(null);
 
     const sensors = useSensors(
         useSensor(PointerSensor, {
-            activationConstraint: { distance: 8 },
+            activationConstraint: { distance: 5 },
         }),
     );
 
@@ -71,12 +72,13 @@ export function KanbanBoard({ tasks, onStatusChange }: KanbanBoardProps) {
                         label={column.label}
                         color={column.color}
                         tasks={tasks.filter((t) => t.status === column.id)}
+                        onDeleteTask={onDeleteTask}
                     />
                 ))}
             </div>
 
             <DragOverlay>
-                {activeTask ? <KanbanCard task={activeTask} isDragging /> : null}
+                {activeTask ? <KanbanCardOverlay task={activeTask} /> : null}
             </DragOverlay>
         </DndContext>
     );

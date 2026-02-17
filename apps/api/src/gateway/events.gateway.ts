@@ -47,6 +47,42 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
         this.logger.log(`Client ${client.id} left room ${room}`);
     }
 
+    @SubscribeMessage(WS_EVENTS.JOIN_PROJECT)
+    handleJoinProject(client: Socket, payload: { projectId: string }) {
+        const room = `project:${payload.projectId}`;
+        client.join(room);
+        this.logger.log(`Client ${client.id} joined project room ${room}`);
+    }
+
+    @SubscribeMessage(WS_EVENTS.LEAVE_PROJECT)
+    handleLeaveProject(client: Socket, payload: { projectId: string }) {
+        const room = `project:${payload.projectId}`;
+        client.leave(room);
+        this.logger.log(`Client ${client.id} left project room ${room}`);
+    }
+
+    emitTaskCreated(projectId: string, task: any) {
+        this.server.to(`project:${projectId}`).emit(WS_EVENTS.TASK_CREATED, {
+            projectId,
+            task,
+        });
+    }
+
+    emitTaskUpdated(projectId: string, task: any) {
+        this.server.to(`project:${projectId}`).emit(WS_EVENTS.TASK_UPDATED, {
+            projectId,
+            taskId: task.id,
+            task,
+        });
+    }
+
+    emitTaskDeleted(projectId: string, taskId: string) {
+        this.server.to(`project:${projectId}`).emit(WS_EVENTS.TASK_DELETED, {
+            projectId,
+            taskId,
+        });
+    }
+
     /**
      * Emit an agent log entry to all clients watching a task.
      */

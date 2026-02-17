@@ -19,6 +19,16 @@ export class TasksController {
         return this.service.findOne(id);
     }
 
+    @Get(':id/runs')
+    findRuns(@Param('id') id: string) {
+        return this.service.findRuns(id);
+    }
+
+    @Get(':id/files/*')
+    readFile(@Param('id') id: string, @Param('*') filePath: string) {
+        return this.service.readGeneratedFile(id, filePath);
+    }
+
     @Post()
     create(@Body() dto: CreateTaskDTO) {
         return this.service.create(dto);

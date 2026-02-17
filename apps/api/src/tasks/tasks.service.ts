@@ -3,12 +3,16 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateTaskDTO, TaskStatus } from '@dev-forge/shared';
+import { EventsGateway } from '../gateway/events.gateway';
+import * as path from 'path';
+import * as fs from 'fs/promises';
 
 @Injectable()
 export class TasksService {
     constructor(
         private readonly prisma: PrismaService,
         @InjectQueue('agent-tasks') private readonly agentQueue: Queue,
+        private readonly gateway: EventsGateway,
     ) { }
 
     async findAll() {
@@ -39,8 +43,43 @@ export class TasksService {
         return task;
     }
 
+    /**
+     * Get all agent runs for a task, including persisted logs.
+     */
+    async findRuns(taskId: string) {
+        return this.prisma.agentRun.findMany({
+            where: { taskId },
+            orderBy: { startedAt: 'desc' },
+        });
+    }
+
+    /**
+     * Read a generated file's content from the project's local repo.
+     */
+    async readGeneratedFile(taskId: string, filePath: string) {
+        const task = await this.prisma.task.findUnique({
+            where: { id: taskId },
+            include: { project: true },
+        });
+        if (!task) throw new NotFoundException(`Task ${taskId} not found`);
+
+        // Security: ensure filePath doesn't escape the project directory
+        const projectDir = task.project.pathToLocalRepo;
+        const resolvedPath = path.resolve(projectDir, filePath);
+        if (!resolvedPath.startsWith(path.resolve(projectDir))) {
+            throw new BadRequestException('Invalid file path');
+        }
+
+        try {
+            const content = await fs.readFile(resolvedPath, 'utf-8');
+            return { path: filePath, content };
+        } catch {
+            throw new NotFoundException(`File not found: ${filePath}`);
+        }
+    }
+
     async create(dto: CreateTaskDTO) {
-        return this.prisma.task.create({
+        const task = await this.prisma.task.create({
             data: {
                 projectId: dto.projectId,
                 title: dto.title,
@@ -48,13 +87,18 @@ export class TasksService {
                 priority: dto.priority || 'MEDIUM',
             },
         });
+        this.gateway.emitTaskCreated(task.projectId, task);
+        return task;
     }
 
     async update(id: string, dto: Partial<CreateTaskDTO>) {
-        return this.prisma.task.update({
+        const updated = await this.prisma.task.update({
             where: { id },
             data: dto,
         });
+        const task = await this.prisma.task.findUnique({ where: { id } });
+        if (task) this.gateway.emitTaskUpdated(task.projectId, task);
+        return updated;
     }
 
     /**
@@ -86,21 +130,42 @@ export class TasksService {
             data: { status: newStatus },
         });
 
-        // If moving to ARCHITECTING, enqueue the agent job
+        this.gateway.emitTaskUpdated(updated.projectId, updated);
+
+        // Trigger Agent:
+        // 1. Move to ARCHITECTING -> Start new run
+        // 2. Move to CODING -> If was APPROVAL, resume run (assume approved). Else start new run.
         if (newStatus === 'ARCHITECTING') {
             await this.agentQueue.add('process-task', {
                 taskId: id,
                 projectId: task.projectId,
-            }, {
-                jobId: `task-${id}-${Date.now()}`,
-                attempts: 1,
-            });
+                action: 'START',
+            }, { jobId: `task-${id}-${Date.now()}` });
+        } else if (newStatus === 'CODING') {
+            if (task.status === 'APPROVAL') {
+                await this.agentQueue.add('process-task', {
+                    taskId: id,
+                    projectId: task.projectId,
+                    action: 'RESUME',
+                    approved: true,
+                }, { jobId: `task-resume-${id}-${Date.now()}` });
+            } else {
+                await this.agentQueue.add('process-task', {
+                    taskId: id,
+                    projectId: task.projectId,
+                    action: 'START',
+                }, { jobId: `task-${id}-${Date.now()}` });
+            }
         }
 
         return updated;
     }
 
     async remove(id: string) {
-        return this.prisma.task.delete({ where: { id } });
+        const task = await this.prisma.task.findUnique({ where: { id } });
+        if (!task) throw new NotFoundException(`Task ${id} not found`);
+        await this.prisma.task.delete({ where: { id } });
+        this.gateway.emitTaskDeleted(task.projectId, id);
+        return task;
     }
 }

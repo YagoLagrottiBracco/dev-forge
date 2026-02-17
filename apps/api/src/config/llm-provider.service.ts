@@ -26,7 +26,9 @@ export class LLMProviderService {
                     model: config.model,
                     temperature: config.temperature,
                     numCtx: config.maxTokens,
-                });
+                    // 5 min timeout — Ollama may need time to load the model into VRAM
+                    timeout: 300000,
+                } as any);
 
             case LLMProvider.DEEPSEEK_API:
             case LLMProvider.QWEN_API:

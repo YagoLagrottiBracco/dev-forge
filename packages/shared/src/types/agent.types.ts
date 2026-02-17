@@ -45,21 +45,21 @@ export interface AgentConfig {
 export const DEFAULT_OLLAMA_CONFIG: AgentConfig = {
     architect: {
         provider: LLMProvider.OLLAMA,
-        model: 'deepseek-r1:70b',
+        model: 'llama3.2',
         temperature: 0.7,
-        maxTokens: 32768,
+        maxTokens: 4096, // Reduced for GTX 1050 (4GB VRAM)
     },
     coder: {
         provider: LLMProvider.OLLAMA,
-        model: 'qwen2.5-coder:32b',
+        model: 'llama3.2', // Using same model to save VRAM on context switching
         temperature: 0.1,
-        maxTokens: 32768,
+        maxTokens: 4096, // Reduced for GTX 1050 (4GB VRAM)
     },
     visionQA: {
         provider: LLMProvider.OLLAMA,
-        model: 'llava:34b',
+        model: 'llama3.2', // Fallback to same model (no vision, text-only QA)
         temperature: 0.3,
-        maxTokens: 4096,
+        maxTokens: 2048,
     },
 };
 

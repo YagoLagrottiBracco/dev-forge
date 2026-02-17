@@ -1,11 +1,14 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import { api } from '@/lib/api';
 import { KanbanBoard } from '@/components/kanban/kanban-board';
 import { Plus, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
+import { toast } from 'sonner';
+import { getSocket, joinProjectRoom, leaveProjectRoom } from '@/lib/socket';
+import { useNotifications } from '@/context/notification-context';
 
 export default function ProjectKanbanPage() {
     const params = useParams();
@@ -15,30 +18,102 @@ export default function ProjectKanbanPage() {
     const [loading, setLoading] = useState(true);
     const [showCreate, setShowCreate] = useState(false);
     const [newTask, setNewTask] = useState({ title: '', description: '', priority: 'MEDIUM' });
+    const { addNotification } = useNotifications();
+
+    // Use a ref to access latest tasks state inside socket handlers without re-binding
+    const tasksRef = useRef<any[]>([]);
+    useEffect(() => { tasksRef.current = tasks; }, [tasks]);
 
     const load = useCallback(async () => {
-        const [proj, taskList] = await Promise.all([
-            api.projects.get(projectId),
-            api.tasks.list(projectId),
-        ]);
-        setProject(proj);
-        setTasks(taskList);
-        setLoading(false);
+        try {
+            const [proj, taskList] = await Promise.all([
+                api.projects.get(projectId),
+                api.tasks.list(projectId),
+            ]);
+            setProject(proj);
+            setTasks(taskList);
+        } catch (error) {
+            toast.error('Failed to load project data');
+        } finally {
+            setLoading(false);
+        }
     }, [projectId]);
 
     useEffect(() => { load(); }, [load]);
 
+    // WebSocket Subscription
+    useEffect(() => {
+        joinProjectRoom(projectId);
+        const socket = getSocket();
+
+        const handleTaskCreated = (payload: any) => {
+            if (payload.projectId !== projectId) return;
+            const exists = tasksRef.current.find(t => t.id === payload.task.id);
+            if (!exists) {
+                setTasks(prev => [payload.task, ...prev]);
+                addNotification('success', 'Task Created', `Task "${payload.task.title}" created via agent`, `/tasks/${payload.task.id}`);
+            }
+        };
+
+        const handleTaskUpdated = (payload: any) => {
+            if (payload.projectId !== projectId) return;
+            setTasks(prev => prev.map(t => t.id === payload.taskId ? payload.task : t));
+            addNotification('info', 'Task Updated', `Task "${payload.task.title}" updated`, `/tasks/${payload.task.id}`);
+        };
+
+        const handleTaskDeleted = (payload: any) => {
+            if (payload.projectId !== projectId) return;
+            setTasks(prev => prev.filter(t => t.id !== payload.taskId));
+            addNotification('info', 'Task Deleted', 'A task was deleted from this project');
+        };
+
+        socket.on('project:task_created', handleTaskCreated);
+        socket.on('project:task_updated', handleTaskUpdated);
+        socket.on('project:task_deleted', handleTaskDeleted);
+
+        return () => {
+            socket.off('project:task_created', handleTaskCreated);
+            socket.off('project:task_updated', handleTaskUpdated);
+            socket.off('project:task_deleted', handleTaskDeleted);
+            leaveProjectRoom(projectId);
+        };
+    }, [projectId]);
+
     const handleCreate = async () => {
         if (!newTask.title) return;
-        await api.tasks.create({ ...newTask, projectId });
-        setNewTask({ title: '', description: '', priority: 'MEDIUM' });
-        setShowCreate(false);
-        load();
+        try {
+            await api.tasks.create({ ...newTask, projectId });
+            // Notification handled by socket
+            setNewTask({ title: '', description: '', priority: 'MEDIUM' });
+            setShowCreate(false);
+        } catch (error) {
+            addNotification('error', 'Creation Failed', 'Failed to create task');
+        }
     };
 
     const handleStatusChange = async (taskId: string, newStatus: string) => {
-        await api.tasks.updateStatus(taskId, newStatus);
-        load();
+        const previousTasks = [...tasks];
+        try {
+            setTasks(prev => prev.map(t => t.id === taskId ? { ...t, status: newStatus } : t));
+            await api.tasks.updateStatus(taskId, newStatus);
+            // Socket handles notification for others, but for self? 
+            // Better to let socket handle it to avoid duplicates, OR manual here.
+            // Socket sends 'TASK_UPDATED' to everyone including sender? 
+            // Usually yes. So I'll remove manual success toast/notification here.
+        } catch (error) {
+            addNotification('error', 'Update Failed', 'Failed to update status');
+            setTasks(previousTasks); // Revert
+        }
+    };
+
+    const handleDeleteTask = async (taskId: string) => {
+        if (!confirm('Are you sure you want to delete this task?')) return;
+        try {
+            await api.tasks.delete(taskId);
+            // WebSocket will handle state update and toast
+        } catch (error) {
+            addNotification('error', 'Deletion Failed', 'Failed to delete task');
+        }
     };
 
     if (loading) {
@@ -46,7 +121,7 @@ export default function ProjectKanbanPage() {
     }
 
     return (
-        <div className="space-y-6 animate-fade-in">
+        <div className="space-y-6">
             {/* Header */}
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-4">
@@ -130,7 +205,7 @@ export default function ProjectKanbanPage() {
             )}
 
             {/* Kanban Board */}
-            <KanbanBoard tasks={tasks} onStatusChange={handleStatusChange} />
+            <KanbanBoard tasks={tasks} onStatusChange={handleStatusChange} onDeleteTask={handleDeleteTask} />
         </div>
     );
 }

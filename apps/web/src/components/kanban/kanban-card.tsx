@@ -3,7 +3,7 @@
 import { useDraggable } from '@dnd-kit/core';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
-import { GripVertical, AlertTriangle, ArrowUp, Minus, ArrowDown } from 'lucide-react';
+import { GripVertical, AlertTriangle, ArrowUp, Minus, ArrowDown, Trash2 } from 'lucide-react';
 
 const priorityConfig = {
     CRITICAL: { icon: AlertTriangle, color: 'text-red-400', bg: 'bg-red-500/10' },
@@ -14,43 +14,60 @@ const priorityConfig = {
 
 interface KanbanCardProps {
     task: any;
-    isDragging?: boolean;
+    onDelete?: () => void;
 }
 
-export function KanbanCard({ task, isDragging }: KanbanCardProps) {
-    const { attributes, listeners, setNodeRef, transform } = useDraggable({
-        id: task.id,
-    });
+// ─── Content Component (Pure UI) ─────────────────────────────
+interface KanbanCardContentProps {
+    task: any;
+    dragListeners?: any;
+    isOverlay?: boolean;
+    innerRef?: (node: HTMLElement | null) => void;
+    style?: React.CSSProperties;
+    attributes?: any;
+    className?: string;
+    onDelete?: () => void;
+}
 
-    const style = transform
-        ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` }
-        : undefined;
-
+function KanbanCardContent({
+    task,
+    dragListeners,
+    isOverlay,
+    innerRef,
+    style,
+    attributes,
+    className,
+    onDelete,
+}: KanbanCardContentProps) {
     const priority = priorityConfig[task.priority as keyof typeof priorityConfig] || priorityConfig.MEDIUM;
     const PriorityIcon = priority.icon;
 
     return (
         <div
-            ref={setNodeRef}
+            ref={innerRef}
             style={style}
+            {...attributes}
             className={cn(
-                'kanban-card glass rounded-lg p-3',
-                isDragging && 'dragging',
+                'kanban-card glass rounded-lg p-3 select-none group relative bg-[var(--card)]',
+                isOverlay && 'shadow-2xl ring-2 ring-[var(--accent)] rotate-2 cursor-grabbing z-50',
+                className
             )}
         >
             <div className="flex items-start gap-2">
-                <button
-                    {...listeners}
-                    {...attributes}
-                    className="mt-0.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-grab active:cursor-grabbing"
+                {/* Drag Handle */}
+                <div
+                    {...dragListeners}
+                    className="mt-0.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-grab active:cursor-grabbing touch-none p-1 -m-1"
+                    title="Drag to move"
                 >
                     <GripVertical className="w-4 h-4" />
-                </button>
+                </div>
 
                 <div className="flex-1 min-w-0">
                     <Link
                         href={`/tasks/${task.id}`}
                         className="text-sm font-medium hover:text-[var(--accent)] transition-colors block truncate"
+                        draggable={false} // Prevent native drag
                     >
                         {task.title}
                     </Link>
@@ -59,6 +76,20 @@ export function KanbanCard({ task, isDragging }: KanbanCardProps) {
                         <p className="text-xs text-[var(--muted-foreground)] mt-1 line-clamp-2">
                             {task.description}
                         </p>
+                    )}
+
+                    {!isOverlay && onDelete && (
+                        <button
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                e.preventDefault();
+                                onDelete();
+                            }}
+                            className="absolute top-3 right-3 p-1.5 rounded-md text-[var(--muted-foreground)] hover:text-[var(--destructive)] hover:bg-[var(--destructive)]/10 opacity-0 group-hover:opacity-100 transition-all"
+                            title="Delete task"
+                        >
+                            <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                     )}
 
                     <div className="flex items-center gap-2 mt-2">
@@ -76,4 +107,43 @@ export function KanbanCard({ task, isDragging }: KanbanCardProps) {
             </div>
         </div>
     );
+}
+
+// ─── Draggable Item (For the list) ───────────────────────────
+export function KanbanCard({ task, onDelete }: KanbanCardProps) {
+    const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+        id: task.id,
+    });
+
+    const style = transform ? {
+        transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
+    } : undefined;
+
+    if (isDragging) {
+        return (
+            <KanbanCardContent
+                task={task}
+                innerRef={setNodeRef}
+                style={style}
+                className="opacity-0 pointer-events-none"
+            />
+        );
+    }
+
+    return (
+        <KanbanCardContent
+            task={task}
+            innerRef={setNodeRef}
+            style={style}
+            attributes={attributes}
+            dragListeners={listeners}
+            onDelete={onDelete}
+        />
+    );
+}
+
+// ─── Overlay Item (For the drag layer) ───────────────────────
+export function KanbanCardOverlay({ task }: { task: any }) {
+    if (!task) return null;
+    return <KanbanCardContent task={task} isOverlay className="w-[256px]" />;
 }

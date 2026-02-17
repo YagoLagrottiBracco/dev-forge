@@ -9,9 +9,20 @@ async function bootstrap() {
         new FastifyAdapter({ logger: true }),
     );
 
+    // Register raw body parsing for Stripe webhooks
+    await app.register(import('fastify-raw-body'), {
+        field: 'rawBody', // attach raw body to req.rawBody
+        global: false, // only for routes that need it? or true? better true for simplicity if we can filter by route, but global is easier to start
+        encoding: 'utf8', // Stripe needs buffer? actually verify signature needs buffer. 
+        runFirst: true,
+        routes: ['/payment/webhook'],
+    });
+
     // Enable CORS
     app.enableCors({
         origin: process.env.WEB_URL || 'http://localhost:3000',
+        methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+        allowedHeaders: ['Content-Type', 'Authorization'],
         credentials: true,
     });
 

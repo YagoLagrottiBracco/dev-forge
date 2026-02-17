@@ -10,20 +10,24 @@ import {
     Zap,
     ChevronLeft,
     ChevronRight,
+    User,
+    LogOut
 } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/context/auth-context';
 
 const navItems = [
     { href: '/', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/projects', label: 'Projects', icon: FolderKanban },
     { href: '/agents', label: 'Agent Runs', icon: Bot },
-    { href: '/settings', label: 'Settings', icon: Settings },
+    { href: '/settings/profile', label: 'Profile', icon: User },
 ];
 
 export function Sidebar() {
     const pathname = usePathname();
     const [collapsed, setCollapsed] = useState(false);
+    const { logout } = useAuth();
 
     return (
         <aside
@@ -81,12 +85,25 @@ export function Sidebar() {
 
             {/* Collapse toggle */}
             <div className="p-3 border-t border-[var(--border)]">
-                <button
-                    onClick={() => setCollapsed(!collapsed)}
-                    className="flex items-center justify-center w-full p-2 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--muted)] transition-colors"
-                >
-                    {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-                </button>
+                <div className="flex flex-col gap-2">
+                    <button
+                        onClick={() => setCollapsed(!collapsed)}
+                        className="flex items-center justify-center w-full p-2 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--muted)] transition-colors"
+                    >
+                        {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+                    </button>
+
+                    <button
+                        onClick={logout}
+                        className={cn(
+                            "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 text-red-500 hover:bg-red-500/10 hover:text-red-600",
+                            collapsed && "justify-center px-2"
+                        )}
+                    >
+                        <LogOut className="w-5 h-5 flex-shrink-0" />
+                        {!collapsed && <span>Logout</span>}
+                    </button>
+                </div>
             </div>
         </aside>
     );

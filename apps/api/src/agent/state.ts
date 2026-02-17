@@ -32,6 +32,7 @@ export const TaskStateAnnotation = Annotation.Root({
         mermaidGraph: string;
         technicalRequirements: Record<string, unknown>;
         filesToCreate: Array<{ path: string; description: string; language: string }>;
+        subTasks?: Array<{ id: string; role: string; description: string; files: string[] }>;
     } | null>({
         reducer: (_prev, next) => next,
         default: () => null,
@@ -43,10 +44,22 @@ export const TaskStateAnnotation = Annotation.Root({
         default: () => null,
     }),
 
-    /** Rejection feedback from human */
+    /** Rejection feedback from human (General) */
     rejectionFeedback: Annotation<string>({
         reducer: (_prev, next) => next,
         default: () => '',
+    }),
+
+    /** Feedback type: 'general' (entire task) or 'specific' (per file) */
+    feedbackType: Annotation<'general' | 'specific'>({
+        reducer: (_prev, next) => next,
+        default: () => 'general',
+    }),
+
+    /** Specific feedback per file: { "src/auth.ts": "Fix regex" } */
+    specificFeedback: Annotation<Record<string, string>>({
+        reducer: (_prev, next) => next,
+        default: () => ({}),
     }),
 
     /** Files created/modified by the coder */
@@ -72,6 +85,15 @@ export const TaskStateAnnotation = Annotation.Root({
         passed: boolean;
         feedback: string;
         screenshotPath?: string;
+    } | null>({
+        reducer: (_prev, next) => next,
+        default: () => null,
+    }),
+
+    /** Security check result */
+    securityCheckResult: Annotation<{
+        passed: boolean;
+        issues: string[];
     } | null>({
         reducer: (_prev, next) => next,
         default: () => null,
