@@ -116,7 +116,7 @@ export default function ProjectsPage() {
         if (confirm('Delete this project and all its tasks?')) {
             try {
                 await api.projects.delete(id);
-                addNotification('success', 'Project Deleted', 'Project and its tasks were deleted');
+                addNotification('error', 'Project Deleted', 'Project and its tasks were deleted');
                 load();
             } catch (error) {
                 addNotification('error', 'Deletion Failed', 'Failed to delete project');
@@ -172,8 +172,8 @@ export default function ProjectsPage() {
                             type="button"
                             onClick={() => setIsPrivate(true)}
                             className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-medium transition-all border ${isPrivate
-                                    ? 'border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--primary)]'
-                                    : 'border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--accent)]'
+                                ? 'border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--primary)]'
+                                : 'border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--accent)]'
                                 }`}
                         >
                             <Lock className="w-3.5 h-3.5" />
@@ -183,8 +183,8 @@ export default function ProjectsPage() {
                             type="button"
                             onClick={() => setIsPrivate(false)}
                             className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-medium transition-all border ${!isPrivate
-                                    ? 'border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--primary)]'
-                                    : 'border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--accent)]'
+                                ? 'border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--primary)]'
+                                : 'border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--accent)]'
                                 }`}
                         >
                             <Globe className="w-3.5 h-3.5" />
@@ -195,8 +195,8 @@ export default function ProjectsPage() {
                     <label className="flex items-center gap-3 cursor-pointer group">
                         <div
                             className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-colors ${generateReadme
-                                    ? 'bg-[var(--primary)] border-[var(--primary)]'
-                                    : 'border-[var(--border)] group-hover:border-[var(--accent)]'
+                                ? 'bg-[var(--primary)] border-[var(--primary)]'
+                                : 'border-[var(--border)] group-hover:border-[var(--accent)]'
                                 }`}
                             onClick={() => setGenerateReadme(!generateReadme)}
                         >

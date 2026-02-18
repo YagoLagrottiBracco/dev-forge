@@ -2,6 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from './app.module';
 import { IoAdapter } from '@nestjs/platform-socket.io';
+import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 
 async function bootstrap() {
     const app = await NestFactory.create<NestFastifyApplication>(
@@ -28,6 +29,9 @@ async function bootstrap() {
 
     // Global API prefix
     app.setGlobalPrefix('api');
+
+    // Global exception filter — friendly error responses
+    app.useGlobalFilters(new GlobalExceptionFilter());
 
     // WebSocket adapter
     app.useWebSocketAdapter(new IoAdapter(app));

@@ -7,6 +7,13 @@ import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { useState } from 'react';
 
+const typeColors: Record<string, string> = {
+    success: 'notif-base notif-success',
+    error: 'notif-base notif-error',
+    info: 'notif-base notif-info',
+    warning: 'notif-base notif-warning',
+};
+
 export function NotificationBell() {
     const { notifications, unreadCount, markAsRead, markAllAsRead, clearAll, removeNotification } = useNotifications();
     const [isOpen, setIsOpen] = useState(false);
@@ -67,8 +74,8 @@ export function NotificationBell() {
                                     <div
                                         key={n.id}
                                         className={cn(
-                                            'relative group p-4 hover:bg-[var(--muted)]/50 transition-colors',
-                                            !n.read && 'bg-[var(--primary)]/5'
+                                            'relative group p-4 hover:brightness-110 transition-all',
+                                            typeColors[n.type] || 'border-l-4 border-l-transparent bg-[var(--card)]'
                                         )}
                                     >
                                         <div className="flex justify-between items-start gap-2">

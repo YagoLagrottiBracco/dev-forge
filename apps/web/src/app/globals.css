@@ -79,10 +79,21 @@ body {
   color: #d4d4d8;
 }
 
-.terminal-line-info { color: #3b82f6; }
-.terminal-line-warn { color: #f59e0b; }
-.terminal-line-error { color: #ef4444; }
-.terminal-line-debug { color: #71717a; }
+.terminal-line-info {
+  color: #3b82f6;
+}
+
+.terminal-line-warn {
+  color: #f59e0b;
+}
+
+.terminal-line-error {
+  color: #ef4444;
+}
+
+.terminal-line-debug {
+  color: #71717a;
+}
 
 /* ─── Glass effect ───────────────────────────────────────── */
 
@@ -96,23 +107,52 @@ body {
 /* ─── Animations ─────────────────────────────────────────── */
 
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(109, 40, 217, 0.4); }
-  50% { box-shadow: 0 0 20px 4px rgba(109, 40, 217, 0.2); }
+
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(109, 40, 217, 0.4);
+  }
+
+  50% {
+    box-shadow: 0 0 20px 4px rgba(109, 40, 217, 0.2);
+  }
 }
 
 @keyframes slide-in {
-  from { transform: translateX(-100%); opacity: 0; }
-  to { transform: translateX(0); opacity: 1; }
+  from {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
 }
 
-.animate-fade-in { animation: fadeIn 0.3s ease-out forwards; }
-.animate-pulse-glow { animation: pulse-glow 2s ease-in-out infinite; }
-.animate-slide-in { animation: slide-in 0.3s ease-out forwards; }
+.animate-fade-in {
+  animation: fadeIn 0.3s ease-out forwards;
+}
+
+.animate-pulse-glow {
+  animation: pulse-glow 2s ease-in-out infinite;
+}
+
+.animate-slide-in {
+  animation: slide-in 0.3s ease-out forwards;
+}
 
 /* ─── Kanban ─────────────────────────────────────────────── */
 
@@ -143,4 +183,34 @@ body {
 .kanban-card.dragging {
   opacity: 0.5;
   transform: rotate(3deg);
+}
+
+/* ─── Notification Colors (shared: toast + history) ──────── */
+
+.notif-base {
+  border-left: 4px solid transparent !important;
+}
+
+.notif-success {
+  background: #0f2e1ae5 !important;
+  border-left-color: #22c55e !important;
+  color: #bbf7d0 !important;
+}
+
+.notif-error {
+  background: #2d0f0fe5 !important;
+  border-left-color: #ef4444 !important;
+  color: #fecaca !important;
+}
+
+.notif-info {
+  background: #0f1a2ee5 !important;
+  border-left-color: #3b82f6 !important;
+  color: #bfdbfe !important;
+}
+
+.notif-warning {
+  background: #2e1f0ae5 !important;
+  border-left-color: #f59e0b !important;
+  color: #fde68a !important;
 }

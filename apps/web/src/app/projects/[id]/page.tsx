@@ -58,13 +58,13 @@ export default function ProjectKanbanPage() {
         const handleTaskUpdated = (payload: any) => {
             if (payload.projectId !== projectId) return;
             setTasks(prev => prev.map(t => t.id === payload.taskId ? payload.task : t));
-            addNotification('info', 'Task Updated', `Task "${payload.task.title}" updated`, `/tasks/${payload.task.id}`);
+            addNotification('warning', 'Task Updated', `Task "${payload.task.title}" updated`, `/tasks/${payload.task.id}`);
         };
 
         const handleTaskDeleted = (payload: any) => {
             if (payload.projectId !== projectId) return;
             setTasks(prev => prev.filter(t => t.id !== payload.taskId));
-            addNotification('info', 'Task Deleted', 'A task was deleted from this project');
+            addNotification('error', 'Task Deleted', 'A task was deleted from this project');
         };
 
         socket.on('project:task_created', handleTaskCreated);

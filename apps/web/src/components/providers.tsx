@@ -9,7 +9,19 @@ export function Providers({ children }: { children: React.ReactNode }) {
         <AuthProvider>
             <NotificationProvider>
                 {children}
-                <Toaster richColors position="top-right" />
+                <Toaster
+                    position="top-right"
+                    theme="dark"
+                    toastOptions={{
+                        classNames: {
+                            toast: 'notif-base',
+                            success: 'notif-success',
+                            error: 'notif-error',
+                            info: 'notif-info',
+                            warning: 'notif-warning',
+                        },
+                    }}
+                />
             </NotificationProvider>
         </AuthProvider>
     );
