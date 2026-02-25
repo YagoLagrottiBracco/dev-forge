@@ -33,7 +33,8 @@ interface KanbanBoardProps {
 
 export function KanbanBoard({ tasks, onStatusChange, onDeleteTask }: KanbanBoardProps) {
     const [activeTask, setActiveTask] = useState<any>(null);
-    const { hasValidKeys } = useSettings();
+    const { settings } = useSettings();
+    const credits = settings?.credits || 0;
     const { addNotification } = useNotifications();
 
     const sensors = useSensors(
@@ -56,8 +57,8 @@ export function KanbanBoard({ tasks, onStatusChange, onDeleteTask }: KanbanBoard
         const newStatus = over.id as string;
         const task = tasks.find((t) => t.id === taskId);
 
-        if (newStatus === 'ARCHITECTING' && !hasValidKeys) {
-            addNotification('warning', 'Chaves Inválidas', 'Por favor verifique suas chaves de API na aba Integrations.');
+        if (newStatus === 'ARCHITECTING' && credits <= 0) {
+            addNotification('warning', 'Sem Créditos', 'Você não possui créditos suficientes para iniciar uma IA.');
             return;
         }
 

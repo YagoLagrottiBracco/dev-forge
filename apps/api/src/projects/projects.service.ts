@@ -7,6 +7,9 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import simpleGit from 'simple-git';
 import { existsSync } from 'fs';
+import { ChatAnthropic } from '@langchain/anthropic';
+import { ChatOpenAI } from '@langchain/openai';
+import { HumanMessage } from '@langchain/core/messages';
 
 import { EventsGateway } from '../gateway/events.gateway';
 
@@ -40,6 +43,27 @@ export class ProjectsService {
             return { connected: true, username: user.login, avatar: user.avatar_url };
         } catch (e) {
             return { connected: false, username: null, error: 'Invalid token' };
+        }
+    }
+
+    /**
+     * Get a list of the user's GitHub repositories.
+     */
+    async getGithubRepos() {
+        const settings = await this.prisma.systemSettings.findFirst({
+            where: { githubToken: { not: null } },
+            select: { githubToken: true },
+        });
+
+        if (!settings?.githubToken) {
+            return [];
+        }
+
+        try {
+            return await this.github.listRepos(settings.githubToken);
+        } catch (e) {
+            this.logger.error('Failed to get GitHub repos:', e);
+            return [];
         }
     }
 
@@ -217,6 +241,111 @@ export class ProjectsService {
                 githubRepoUrl,
             },
         });
+    }
+
+    async importFromGithub(dto: { repoFullName: string; repoUrl: string; name: string }) {
+        const notify = (step: string, message: string) => {
+            // Can add support for WebSockets later, for now we log
+            this.logger.log(`[GitHub Import] ${step}: ${message}`);
+        };
+
+        const projectsRoot = this.getProjectsRoot();
+        const folderName = dto.name.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-');
+        const projectPath = path.join(projectsRoot, folderName);
+
+        if (existsSync(projectPath)) {
+            throw new Error(`Directory already exists: ${projectPath}`);
+        }
+
+        notify('cloning', `Cloning repository ${dto.repoFullName}...`);
+
+        await fs.mkdir(projectsRoot, { recursive: true });
+        const git = simpleGit(projectsRoot);
+
+        try {
+            // Need the token if it's a private repo
+            const settings = await this.prisma.systemSettings.findFirst({
+                where: { githubToken: { not: null } },
+                select: { githubToken: true },
+            });
+
+            // Format URL with token for auth avoiding prompt
+            let cloneUrl = dto.repoUrl;
+            if (settings?.githubToken) {
+                cloneUrl = cloneUrl.replace('https://', `https://${settings.githubToken}@`);
+            }
+
+            await git.clone(cloneUrl, projectPath);
+        } catch (error) {
+            this.logger.error('Failed to clone repository:', error);
+            throw new Error('Failed to clone repository from GitHub.');
+        }
+
+        const projectGit = simpleGit(projectPath);
+        let defaultBranch = 'main';
+        try {
+            const status = await projectGit.status();
+            defaultBranch = status.current || 'main';
+        } catch { /* ignore */ }
+
+        notify('analyzing', 'Generating AI description for the project...');
+        const description = await this.generateProjectDescription(projectPath);
+
+        return this.prisma.project.create({
+            data: {
+                name: dto.name,
+                description,
+                pathToLocalRepo: projectPath,
+                gitDefaultBranch: defaultBranch,
+                githubRepoUrl: dto.repoUrl,
+            },
+        });
+    }
+
+    private async generateProjectDescription(projectPath: string): Promise<string> {
+        let contextText = '';
+        try {
+            const readmePath = path.join(projectPath, 'README.md');
+            if (existsSync(readmePath)) {
+                contextText += `README.md:\n${(await fs.readFile(readmePath, 'utf-8')).substring(0, 3000)}\n\n`;
+            }
+
+            const pkgPath = path.join(projectPath, 'package.json');
+            if (existsSync(pkgPath)) {
+                contextText += `package.json:\n${await fs.readFile(pkgPath, 'utf-8')}\n\n`;
+            }
+
+            if (!contextText) {
+                const files = await fs.readdir(projectPath);
+                contextText += `Directory listing:\n${files.join(', ')}\n\n`;
+            }
+        } catch (e) {
+            this.logger.warn('Failed to read context files for description', e);
+        }
+
+        const prompt = `Based on the following project files, write a comprehensive, professional summary of what this project is, its main stack, and its purpose. Keep it between 2 to 4 paragraphs, formatted in clean Markdown. Here are the files:\n\n${contextText}`;
+
+        try {
+            const settings = await this.prisma.systemSettings.findFirst();
+            const anthropicKey = settings?.anthropicApiKey || process.env.ANTHROPIC_API_KEY;
+            const openaiKey = settings?.openaiApiKey || process.env.OPENAI_API_KEY;
+
+            if (anthropicKey) {
+                const model = new ChatAnthropic({ anthropicApiKey: anthropicKey, modelName: "claude-3-haiku-20240307", temperature: 0.2 });
+                const res = await (model as any).invoke([new HumanMessage(prompt)]);
+                return res.content as string;
+            } else if (openaiKey) {
+                const model = new ChatOpenAI({ openAIApiKey: openaiKey, modelName: "gpt-3.5-turbo", temperature: 0.2 });
+                const res = await (model as any).invoke([new HumanMessage(prompt)]);
+                return res.content as string;
+            } else {
+                this.logger.warn('No API keys found for project description generation.');
+            }
+        } catch (e: any) {
+            this.logger.error(`Failed to generate description with AI: ${e.message}`);
+        }
+
+        return "This project was imported from GitHub. No detailed description was generated.";
     }
 
     async create(dto: CreateProjectDTO) {

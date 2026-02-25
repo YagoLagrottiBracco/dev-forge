@@ -47,6 +47,7 @@ enum LLMProvider {
 model Project {
   id                  String   @id @default(cuid())
   name                String
+  description         String?  @db.Text
   pathToLocalRepo     String   @map("path_to_local_repo")
   gitDefaultBranch    String   @default("main") @map("git_default_branch")
   maxConcurrentAgents Int      @default(3) @map("max_concurrent_agents")

@@ -38,6 +38,7 @@ export const api = {
         list: () => request<any[]>('/projects'),
         listAvailable: () => request<any[]>('/projects/available'),
         import: (data: any) => request<any>('/projects/import', { method: 'POST', body: JSON.stringify(data) }),
+        importFromGithub: (data: any) => request<any>('/projects/import-github', { method: 'POST', body: JSON.stringify(data) }),
         get: (id: string) => request<any>(`/projects/${id}`),
         create: (data: any) => request<any>('/projects', { method: 'POST', body: JSON.stringify(data) }),
         update: (id: string, data: any) => request<any>(`/projects/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
@@ -48,6 +49,7 @@ export const api = {
         getTechStack: (id: string) => request<string[]>(`/projects/${id}/tech-stack`),
         getHealth: (id: string) => request<any>(`/projects/${id}/health`),
         getGithubStatus: () => request<any>('/projects/github/status'),
+        getGithubRepos: () => request<any[]>('/projects/github/repos'),
         controlDevServer: (id: string, action: 'start' | 'stop') =>
             request<any>(`/projects/${id}/dev-server`, { method: 'POST', body: JSON.stringify({ action }) }),
     },

@@ -25,9 +25,19 @@ export class ProjectsController {
         return this.service.getGithubStatus();
     }
 
+    @Get('github/repos')
+    async getGithubRepos() {
+        return this.service.getGithubRepos();
+    }
+
     @Post('import')
     import(@Body() dto: { name: string; pathToLocalRepo: string; createGithubRepo?: boolean; isPrivate?: boolean; generateReadme?: boolean }) {
         return this.service.import(dto);
+    }
+
+    @Post('import-github')
+    importFromGithub(@Body() dto: { repoFullName: string; repoUrl: string; name: string }) {
+        return this.service.importFromGithub(dto);
     }
 
     @Post(':id/commit')

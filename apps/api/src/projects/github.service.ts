@@ -3,7 +3,7 @@ import simpleGit from 'simple-git';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 
-interface GitHubRepo {
+export interface GitHubRepo {
     name: string;
     full_name: string;
     html_url: string;
@@ -27,6 +27,27 @@ export class GitHubService {
      */
     async validateToken(token: string): Promise<GitHubUser> {
         const res = await fetch(`${this.API_BASE}/user`, {
+            headers: {
+                Authorization: `Bearer ${token}`,
+                Accept: 'application/vnd.github+json',
+                'X-GitHub-Api-Version': '2022-11-28',
+            },
+        });
+
+        if (!res.ok) {
+            const error = await res.json().catch(() => ({}));
+            throw new Error(error.message || `GitHub API error: ${res.status}`);
+        }
+
+        return res.json();
+    }
+
+    /**
+     * List GitHub repositories for the authenticated user.
+     */
+    async listRepos(token: string): Promise<GitHubRepo[]> {
+        // We fetch sorted by updated, max 100 per page to get mostly recent active repos.
+        const res = await fetch(`${this.API_BASE}/user/repos?sort=updated&per_page=100`, {
             headers: {
                 Authorization: `Bearer ${token}`,
                 Accept: 'application/vnd.github+json',

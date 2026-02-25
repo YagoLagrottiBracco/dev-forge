@@ -11,6 +11,7 @@ import { getSocket, joinProjectRoom, leaveProjectRoom } from '@/lib/socket';
 import { useNotifications } from '@/context/notification-context';
 import { useSettings } from '@/context/settings-context';
 import { createPortal } from 'react-dom';
+import ReactMarkdown from 'react-markdown';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -32,7 +33,8 @@ export default function ProjectKanbanPage() {
     const [newTask, setNewTask] = useState({ title: '', description: '', priority: 'MEDIUM' });
     const [isCreating, setIsCreating] = useState(false);
     const { addNotification } = useNotifications();
-    const { hasValidKeys } = useSettings();
+    const { settings } = useSettings();
+    const credits = settings?.credits || 0;
 
     // Use a ref to access latest tasks state inside socket handlers without re-binding
     const tasksRef = useRef<any[]>([]);
@@ -157,19 +159,18 @@ export default function ProjectKanbanPage() {
                         <p className="text-xs text-[var(--muted-foreground)] font-mono">
                             {project?.pathToLocalRepo}
                         </p>
+                        {project?.description && (
+                            <div className="mt-4 text-sm text-[var(--foreground)] opacity-90 prose prose-sm prose-invert max-w-none prose-p:leading-relaxed prose-a:text-[var(--primary)] text-balance">
+                                <ReactMarkdown>
+                                    {project.description}
+                                </ReactMarkdown>
+                            </div>
+                        )}
                     </div>
                 </div>
                 <button
-                    onClick={() => {
-                        if (hasValidKeys) setShowCreate(true);
-                        else addNotification('warning', 'Chaves Inválidas', 'Por favor verifique suas chaves de API na aba Integrations.');
-                    }}
-                    disabled={!hasValidKeys}
-                    title={!hasValidKeys ? "Por favor verifique as APIs da OpenAI e Anthropic nas Configurações" : ""}
-                    className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-medium transition-all duration-200 text-sm ${hasValidKeys
-                        ? 'bg-gradient-to-r from-[var(--primary)] to-[var(--gradient-end)] text-white hover:shadow-[0_0_20px_rgba(139,92,246,0.25)]'
-                        : 'bg-[var(--muted)] text-[var(--muted-foreground)] opacity-50 cursor-not-allowed'
-                        }`}
+                    onClick={() => setShowCreate(true)}
+                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-medium transition-all duration-200 text-sm bg-gradient-to-r from-[var(--primary)] to-[var(--gradient-end)] text-white hover:shadow-[0_0_20px_rgba(139,92,246,0.25)]"
                 >
                     <Plus className="w-4 h-4" /> New Task
                 </button>

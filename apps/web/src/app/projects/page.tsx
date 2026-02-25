@@ -29,7 +29,7 @@ export default function ProjectsPage() {
     const [projects, setProjects] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const { addNotification } = useNotifications();
-    const { hasValidKeys } = useSettings();
+    const { settings } = useSettings();
     const [showCreate, setShowCreate] = useState(false);
     const [createMode, setCreateMode] = useState<'new' | 'import'>('new');
     const [availableProjects, setAvailableProjects] = useState<any[]>([]);
@@ -62,11 +62,17 @@ export default function ProjectsPage() {
             .finally(() => setLoading(false));
     };
 
-    const loadAvailable = () => {
-        setLoadingAvailable(true);
-        api.projects.listAvailable()
-            .then(setAvailableProjects)
-            .finally(() => setLoadingAvailable(false));
+    const [githubRepos, setGithubRepos] = useState<any[]>([]);
+    const [loadingGithubRepos, setLoadingGithubRepos] = useState(false);
+
+    const loadGithubRepos = () => {
+        setLoadingGithubRepos(true);
+        api.projects.getGithubRepos()
+            .then(setGithubRepos)
+            .catch(err => {
+                addNotification('error', 'GitHub Error', 'Failed to fetch repositories. Check your token.');
+            })
+            .finally(() => setLoadingGithubRepos(false));
     };
 
     const [isCreating, setIsCreating] = useState(false);
@@ -120,23 +126,25 @@ export default function ProjectsPage() {
         }
     };
 
-    const handleImport = async (proj: { name: string; path: string }) => {
+    const handleGithubImport = async (repo: any) => {
         setIsImporting(true);
+        setCreationStep({ step: 'start', message: 'Starting GitHub import...' });
+        setCreationLog([]);
+
         try {
-            await api.projects.import({
-                name: proj.name,
-                pathToLocalRepo: proj.path,
-                createGithubRepo,
-                isPrivate,
-                generateReadme,
+            await api.projects.importFromGithub({
+                name: repo.name,
+                repoFullName: repo.full_name,
+                repoUrl: repo.clone_url,
             });
-            addNotification('success', 'Project Imported', `Project "${proj.name}" imported successfully`);
+            addNotification('success', 'Repository Imported', `Project "${repo.name}" imported successfully from GitHub`);
             resetModal();
             load();
-        } catch (error) {
-            addNotification('error', 'Import Failed', 'Failed to import project');
+        } catch (error: any) {
+            addNotification('error', 'Import Failed', error.message || 'Failed to import repository');
         } finally {
             setIsImporting(false);
+            setCreationStep(null);
         }
     };
 
@@ -271,16 +279,8 @@ export default function ProjectsPage() {
                     <p className="text-[var(--muted-foreground)] mt-1.5">Manage your AI development projects</p>
                 </div>
                 <button
-                    onClick={() => {
-                        if (hasValidKeys) setShowCreate(true);
-                        else addNotification('warning', 'Chaves Inválidas', 'Por favor verifique suas chaves de API na aba Integrations.');
-                    }}
-                    disabled={!hasValidKeys}
-                    title={!hasValidKeys ? "Por favor verifique as APIs da OpenAI e Anthropic nas Configurações" : ""}
-                    className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-medium transition-all duration-200 ${hasValidKeys
-                        ? 'bg-gradient-to-r from-[var(--primary)] to-[var(--gradient-end)] text-white hover:shadow-[0_0_20px_rgba(139,92,246,0.25)]'
-                        : 'bg-[var(--muted)] text-[var(--muted-foreground)] opacity-50 cursor-not-allowed'
-                        }`}
+                    onClick={() => setShowCreate(true)}
+                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-medium transition-all duration-200 bg-gradient-to-r from-[var(--primary)] to-[var(--gradient-end)] text-white hover:shadow-[0_0_20px_rgba(139,92,246,0.25)]"
                 >
                     <Plus className="w-4 h-4" /> New Project
                 </button>
@@ -366,10 +366,10 @@ export default function ProjectsPage() {
                                     New
                                 </button>
                                 <button
-                                    onClick={() => { setCreateMode('import'); loadAvailable(); }}
+                                    onClick={() => { setCreateMode('import'); loadGithubRepos(); }}
                                     className={`px-4 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${createMode === 'import' ? 'bg-[var(--card)] shadow-sm text-[var(--foreground)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`}
                                 >
-                                    Import
+                                    Import from GitHub
                                 </button>
                             </div>
                         </div>
@@ -444,42 +444,67 @@ export default function ProjectsPage() {
                         ) : (
                             <div className="space-y-4 flex-1 overflow-hidden flex flex-col">
                                 <p className="text-sm text-[var(--muted-foreground)]">
-                                    Select a folder from the projects directory to import:
+                                    Select a GitHub repository to import:
                                 </p>
-                                <div className="flex-1 overflow-y-auto space-y-2 border border-[var(--border)] rounded-xl p-2.5 bg-[var(--muted)]/30">
-                                    {loadingAvailable ? (
-                                        <div className="text-center py-8 text-[var(--muted-foreground)] animate-pulse">Scanning folders...</div>
-                                    ) : availableProjects.length === 0 ? (
-                                        <div className="text-center py-8 text-[var(--muted-foreground)]">No unimported projects found.</div>
-                                    ) : (
-                                        availableProjects.map((proj) => (
-                                            <div
-                                                key={proj.path}
-                                                className="w-full flex items-center justify-between p-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] hover:border-[var(--accent)]/40 hover:shadow-sm transition-all duration-200 text-left group"
-                                            >
-                                                <div>
-                                                    <div className="font-medium text-sm flex items-center gap-2">
-                                                        <FolderKanban className="w-4 h-4 text-[var(--accent)]" />
-                                                        {proj.name}
-                                                    </div>
-                                                    <div className="text-xs text-[var(--muted-foreground)] font-mono mt-0.5 truncate max-w-[300px]">
-                                                        {proj.path}
-                                                    </div>
-                                                </div>
-                                                <Button
-                                                    size="sm"
-                                                    variant="outline"
-                                                    onClick={() => handleImport(proj)}
-                                                    disabled={isImporting}
-                                                >
-                                                    {isImporting ? 'Importing...' : 'Import'}
-                                                </Button>
-                                            </div>
-                                        ))
-                                    )}
-                                </div>
 
-                                {githubOptionsSection}
+                                {!githubStatus.connected && (
+                                    <div className="flex flex-col items-center justify-center py-8 text-center bg-[var(--muted)]/30 border border-[var(--border)] rounded-xl">
+                                        <AlertCircle className="w-8 h-8 text-amber-500 mb-3" />
+                                        <h3 className="font-medium text-sm">GitHub Not Connected</h3>
+                                        <p className="text-xs text-[var(--muted-foreground)] mb-4 mt-1 px-4 text-balance">
+                                            You need to configure your GitHub token to import repositories.
+                                        </p>
+                                        <Link href="/settings/integrations" className="px-4 py-2 bg-[var(--primary)] text-white text-xs font-medium rounded-lg">
+                                            Go to Integrations
+                                        </Link>
+                                    </div>
+                                )}
+
+                                {githubStatus.connected && (
+                                    <div className="flex-1 overflow-y-auto space-y-2 border border-[var(--border)] rounded-xl p-2.5 bg-[var(--muted)]/30">
+                                        {loadingGithubRepos ? (
+                                            <div className="text-center py-8 text-[var(--muted-foreground)] animate-pulse">Loading repositories...</div>
+                                        ) : githubRepos.length === 0 ? (
+                                            <div className="text-center py-8 text-[var(--muted-foreground)]">No repositories found on GitHub.</div>
+                                        ) : (
+                                            githubRepos.map((repo) => (
+                                                <div
+                                                    key={repo.full_name}
+                                                    className="w-full flex items-center justify-between p-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] hover:border-[var(--accent)]/40 hover:shadow-sm transition-all duration-200 text-left group"
+                                                >
+                                                    <div>
+                                                        <div className="font-medium text-sm flex items-center gap-2">
+                                                            <Github className="w-4 h-4 text-[var(--accent)]" />
+                                                            {repo.name}
+                                                            {repo.private && (
+                                                                <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-[var(--muted)] text-[var(--muted-foreground)] border border-[var(--border)] uppercase font-semibold">Private</span>
+                                                            )}
+                                                        </div>
+                                                        <div className="text-xs text-[var(--muted-foreground)] mt-0.5 truncate max-w-[300px]">
+                                                            {repo.full_name}
+                                                        </div>
+                                                    </div>
+                                                    <Button
+                                                        size="sm"
+                                                        variant="outline"
+                                                        onClick={() => handleGithubImport(repo)}
+                                                        disabled={isImporting}
+                                                    >
+                                                        {isImporting ? 'Importing...' : 'Import'}
+                                                    </Button>
+                                                </div>
+                                            ))
+                                        )}
+                                    </div>
+                                )}
+
+                                {isImporting && creationStep && (
+                                    <div className="mt-2 p-3 rounded-xl bg-[var(--muted)]/50 border border-[var(--border)] text-xs text-center text-[var(--muted-foreground)] animate-pulse flex flex-col items-center gap-2">
+                                        <Loader2 className="w-4 h-4 animate-spin text-[var(--accent)]" />
+                                        <span>{creationStep.message}</span>
+                                        <span className="text-[10px] opacity-70">This might take a minute while calculating AI description.</span>
+                                    </div>
+                                )}
 
                                 <div className="flex justify-end pt-2">
                                     <button
