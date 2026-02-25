@@ -1,19 +1,25 @@
-import { notFound } from 'next/navigation';
-import { prisma } from '@/lib/prisma';
-import { Task } from '@/lib/task';
-import { TaskList } from '@/components/TaskList';
+import React from 'react';
+import { useQuery } from 'react-query';
+import { getTasks } from '@/lib/task';
+import TaskList from '@/components/TaskList';
 
-export default async function HomePage() {
-  const tasks = await prisma.task.findMany({
-    orderBy: {
-      dueDate: 'asc',
-    },
-  });
+const Page = () => {
+  const { data: tasks, isLoading, error } = useQuery('tasks', getTasks);
+
+  if (isLoading) {
+    return <div>Loading...</div>;
+  }
+
+  if (error) {
+    return <div>Error: {error.message}</div>;
+  }
 
   return (
-    <div className="container mx-auto py-8">
-      <h1 className="text-3xl font-bold mb-4">To-Do List</h1>
+    <div>
+      <h1>To-Do List</h1>
       <TaskList tasks={tasks} />
     </div>
   );
-}
+};
+
+export default Page;

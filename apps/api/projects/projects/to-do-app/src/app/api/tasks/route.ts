@@ -15,29 +15,35 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const { title, description, dueDate, completed } = await request.json();
-  const validatedTask = taskSchema.parse({ title, description, dueDate, completed });
-  const createdTask = await prisma.task.create({ data: validatedTask });
-  return NextResponse.json(createdTask);
+  const body = await request.json();
+  const parsedTask = taskSchema.parse(body);
+
+  const task = await prisma.task.create({
+    data: parsedTask,
+  });
+
+  return NextResponse.json(task);
 }
 
 export async function PATCH(request: Request) {
   const { id } = await request.json();
-  const task = await prisma.task.findUnique({ where: { id } });
-  if (!task) {
-    return NextResponse.json({ error: 'Task not found' }, { status: 404 });
-  }
+  const body = await request.json();
+  const parsedTask = taskSchema.partial().parse(body);
 
-  const { title, description, dueDate, completed } = await request.json();
-  const updatedTask = await prisma.task.update({
+  const task = await prisma.task.update({
     where: { id },
-    data: { title, description, dueDate, completed },
+    data: parsedTask,
   });
-  return NextResponse.json(updatedTask);
+
+  return NextResponse.json(task);
 }
 
 export async function DELETE(request: Request) {
   const { id } = await request.json();
-  const deletedTask = await prisma.task.delete({ where: { id } });
-  return NextResponse.json(deletedTask);
+
+  await prisma.task.delete({
+    where: { id },
+  });
+
+  return NextResponse.json({ message: 'Task deleted' });
 }

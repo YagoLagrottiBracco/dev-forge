@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
-import { getTask, updateTask, deleteTask } from '@/lib/tasks';
-import TaskForm from '@/components/TaskForm';
+import { Task } from '@/lib/task';
+import { getTaskById } from '@/lib/api';
 
 interface PageProps {
   params: {
@@ -9,36 +9,18 @@ interface PageProps {
 }
 
 export default async function TaskPage({ params: { id } }: PageProps) {
-  const task = await getTask(id);
+  const task = await getTaskById(id);
 
   if (!task) {
-    return notFound();
+    notFound();
   }
-
-  const handleUpdate = async (updatedTask: {
-    title: string;
-    description: string;
-    dueDate: string;
-  }) => {
-    await updateTask(id, updatedTask);
-  };
-
-  const handleDelete = async () => {
-    await deleteTask(id);
-  };
 
   return (
     <div>
-      <h1>Task Details</h1>
-      <TaskForm
-        initialValues={{
-          title: task.title,
-          description: task.description,
-          dueDate: task.dueDate.toISOString().slice(0, 10),
-        }}
-        onSubmit={handleUpdate}
-        onDelete={handleDelete}
-      />
+      <h1>{task.title}</h1>
+      <p>{task.description}</p>
+      <p>Due Date: {task.dueDate.toLocaleDateString()}</p>
+      <p>Completed: {task.completed ? 'Yes' : 'No'}</p>
     </div>
   );
 }
