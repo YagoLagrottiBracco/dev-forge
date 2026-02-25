@@ -118,7 +118,6 @@ export default function IntegrationsPage() {
                     <div className="flex items-center justify-between">
                         <div>
                             <CardTitle className="flex items-center gap-2">
-                                <span>🤖</span>
                                 Anthropic Integration (Claude)
                             </CardTitle>
                             <CardDescription>
