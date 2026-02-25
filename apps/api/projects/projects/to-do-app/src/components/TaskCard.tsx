@@ -3,11 +3,19 @@ import { Task } from '@/types/task';
 
 interface TaskCardProps {
   task: Task;
-  onDelete: (id: string) => void;
-  onComplete: (id: string) => void;
+  onComplete: (task: Task) => void;
+  onDelete: (task: Task) => void;
 }
 
-const TaskCard: React.FC<TaskCardProps> = ({ task, onDelete, onComplete }) => {
+const TaskCard: React.FC<TaskCardProps> = ({ task, onComplete, onDelete }) => {
+  const handleComplete = () => {
+    onComplete(task);
+  };
+
+  const handleDelete = () => {
+    onDelete(task);
+  };
+
   return (
     <div className="bg-white shadow-md rounded-lg p-4">
       <div className="flex justify-between items-center">
@@ -15,17 +23,15 @@ const TaskCard: React.FC<TaskCardProps> = ({ task, onDelete, onComplete }) => {
         <div className="flex space-x-2">
           <button
             className={`px-2 py-1 rounded-md text-white ${
-              task.completed
-                ? 'bg-green-500 hover:bg-green-600'
-                : 'bg-blue-500 hover:bg-blue-600'
+              task.completed ? 'bg-green-500' : 'bg-gray-500'
             }`}
-            onClick={() => onComplete(task.id)}
+            onClick={handleComplete}
           >
             {task.completed ? 'Undo' : 'Complete'}
           </button>
           <button
-            className="px-2 py-1 bg-red-500 hover:bg-red-600 rounded-md text-white"
-            onClick={() => onDelete(task.id)}
+            className="px-2 py-1 rounded-md bg-red-500 text-white"
+            onClick={handleDelete}
           >
             Delete
           </button>

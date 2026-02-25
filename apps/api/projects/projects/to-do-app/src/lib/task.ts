@@ -1,27 +1,50 @@
 import { Prisma, Task } from "@prisma/client";
+import { z } from "zod";
 import { prisma } from "./prisma";
 
-export class TaskService {
-  async createTask(data: Prisma.TaskCreateInput): Promise<Task> {
-    return prisma.task.create({ data });
-  }
+const taskSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  description: z.string().optional(),
+  dueDate: z.date().optional(),
+  completed: z.boolean(),
+});
 
-  async getTasks(): Promise<Task[]> {
-    return prisma.task.findMany();
-  }
+export type TaskInput = z.infer<typeof taskSchema>;
 
-  async getTaskById(id: string): Promise<Task | null> {
-    return prisma.task.findUnique({ where: { id } });
-  }
+export async function createTask(task: TaskInput): Promise<Task> {
+  const validatedTask = taskSchema.parse(task);
+  return prisma.task.create({
+    data: validatedTask,
+  });
+}
 
-  async updateTask(id: string, data: Prisma.TaskUpdateInput): Promise<Task> {
-    return prisma.task.update({
-      where: { id },
-      data,
-    });
-  }
+export async function getTasks(): Promise<Task[]> {
+  return prisma.task.findMany();
+}
 
-  async deleteTask(id: string): Promise<Task> {
-    return prisma.task.delete({ where: { id } });
-  }
+export async function getTaskById(id: string): Promise<Task | null> {
+  return prisma.task.findUnique({
+    where: {
+      id,
+    },
+  });
+}
+
+export async function updateTask(id: string, updates: Partial<TaskInput>): Promise<Task> {
+  const validatedUpdates = taskSchema.partial().parse(updates);
+  return prisma.task.update({
+    where: {
+      id,
+    },
+    data: validatedUpdates,
+  });
+}
+
+export async function deleteTask(id: string): Promise<Task> {
+  return prisma.task.delete({
+    where: {
+      id,
+    },
+  });
 }

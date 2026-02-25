@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
-import { prisma } from '@/lib/prisma';
-import { Task } from '@prisma/client';
+import { getTask, updateTask, deleteTask } from '@/lib/tasks';
+import TaskForm from '@/components/TaskForm';
 
 interface PageProps {
   params: {
@@ -9,24 +9,36 @@ interface PageProps {
 }
 
 export default async function TaskPage({ params: { id } }: PageProps) {
-  const task = await prisma.task.findUnique({
-    where: { id },
-    include: {
-      user: true,
-    },
-  });
+  const task = await getTask(id);
 
   if (!task) {
-    notFound();
+    return notFound();
   }
+
+  const handleUpdate = async (updatedTask: {
+    title: string;
+    description: string;
+    dueDate: string;
+  }) => {
+    await updateTask(id, updatedTask);
+  };
+
+  const handleDelete = async () => {
+    await deleteTask(id);
+  };
 
   return (
     <div>
-      <h1>{task.title}</h1>
-      <p>{task.description}</p>
-      <p>Due Date: {task.dueDate.toLocaleDateString()}</p>
-      <p>Completed: {task.completed ? 'Yes' : 'No'}</p>
-      <p>Assigned to: {task.user.name}</p>
+      <h1>Task Details</h1>
+      <TaskForm
+        initialValues={{
+          title: task.title,
+          description: task.description,
+          dueDate: task.dueDate.toISOString().slice(0, 10),
+        }}
+        onSubmit={handleUpdate}
+        onDelete={handleDelete}
+      />
     </div>
   );
 }

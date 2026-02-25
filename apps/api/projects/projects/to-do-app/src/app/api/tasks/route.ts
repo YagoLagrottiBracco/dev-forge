@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
 import { z } from 'zod';
+import { prisma } from '@/lib/prisma';
 
 const taskSchema = z.object({
   title: z.string().min(1),
@@ -26,18 +26,12 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const taskId = searchParams.get('id');
-
-  if (!taskId) {
-    return NextResponse.json({ error: 'Task ID is required' }, { status: 400 });
-  }
-
+  const { id } = await request.json();
   const body = await request.json();
   const validatedTask = taskSchema.partial().parse(body);
 
   const task = await prisma.task.update({
-    where: { id: taskId },
+    where: { id },
     data: validatedTask,
   });
 
@@ -45,15 +39,10 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const taskId = searchParams.get('id');
-
-  if (!taskId) {
-    return NextResponse.json({ error: 'Task ID is required' }, { status: 400 });
-  }
+  const { id } = await request.json();
 
   await prisma.task.delete({
-    where: { id: taskId },
+    where: { id },
   });
 
   return NextResponse.json({ message: 'Task deleted' });
