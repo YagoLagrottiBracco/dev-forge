@@ -1,0 +1,26 @@
+css
+import { describe, it, expect } from 'vitest';
+import { render } from '@testing-library/react';
+import '@testing-library/jest-dom';
+
+describe('Global Styles', () => {
+  it('should apply gradient to body background', () => {
+    render(<div />);
+    const body = document.body;
+    expect(body).toHaveStyle(`
+      background: linear-gradient(to right, #9370DB, #ADFF2F);
+    `);
+  });
+
+  it('should apply gradient to all major UI elements', () => {
+    render(<div />);
+    const header = screen.getByRole('banner');
+    const sidebar = screen.getByRole('complementary');
+    expect(header).toHaveStyle(`
+      background: linear-gradient(to right, #9370DB, #ADFF2F);
+    `);
+    expect(sidebar).toHaveStyle(`
+      background: linear-gradient(to right, #9370DB, #ADFF2F);
+    `);
+  });
+});
