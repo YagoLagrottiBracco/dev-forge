@@ -47,16 +47,6 @@ export function SystemHealth({ data }: { data: SystemHealthData }) {
                     </div>
                 </div>
 
-                <div className="col-span-2 pt-2 border-t flex justify-between items-center">
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <Zap className="w-3 h-3 text-yellow-500" />
-                        Uptime: {(data.uptime / 3600).toFixed(1)}h
-                    </div>
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <Database className="w-3 h-3 text-purple-500" />
-                        RAM: {(data.memoryUsage.used / 1024 / 1024 / 1024).toFixed(1)}GB / {(data.memoryUsage.total / 1024 / 1024 / 1024).toFixed(0)}GB
-                    </div>
-                </div>
             </CardContent>
         </Card>
     );

@@ -562,9 +562,22 @@ export class AgentService {
         const freeMem = os.freemem();
 
         // Calculate CPU usage (simplified average of all cores)
-        // This is a snapshot, for real usage we'd need diff over time.
-        // For dashboard "liveness", loadavg is often better.
-        const loadAvg = os.loadavg()[0]; // 1 minute load average
+        // This is a snapshot. On Windows, loadavg() returns [0, 0, 0], so we provide a fallback.
+        let loadAvg = os.loadavg()[0];
+
+        if (os.platform() === 'win32' && loadAvg === 0) {
+            const cpus = os.cpus();
+            let idle = 0;
+            let total = 0;
+            cpus.forEach(cpu => {
+                for (const type in cpu.times) {
+                    total += cpu.times[type as keyof typeof cpu.times];
+                }
+                idle += cpu.times.idle;
+            });
+            const cpuPercent = total > 0 ? ((total - idle) / total) : 0;
+            loadAvg = cpuPercent * cpus.length; // Simulate loadavg using active core ratio
+        }
 
         const activeAgentsCount = await this.prisma.agentRun.count({
             where: { status: 'RUNNING' }

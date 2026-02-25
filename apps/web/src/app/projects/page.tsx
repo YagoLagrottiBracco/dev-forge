@@ -17,6 +17,7 @@ import {
     AlertCircle,
     CheckCircle2,
     Loader2,
+    ArrowRight,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useNotifications } from '@/context/notification-context';
@@ -313,10 +314,10 @@ export default function ProjectsPage() {
                                     >
                                         {deleteGithubRepo && <CheckCircle2 className="w-3.5 h-3.5" />}
                                     </div>
-                                    <div className="flex-1">
+                                    <div className="flex-1 min-w-0">
                                         <span className="text-sm font-medium block">Also delete from GitHub</span>
-                                        <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
-                                            Will remove <span className="font-mono text-[10px]">{projectToDelete.githubRepoUrl}</span>
+                                        <p className="text-xs text-[var(--muted-foreground)] mt-0.5 min-w-0">
+                                            Will remove <span className="font-mono text-[10px] truncate block w-full" title={projectToDelete.githubRepoUrl}>{projectToDelete.githubRepoUrl}</span>
                                         </p>
                                     </div>
                                 </label>
@@ -442,55 +443,90 @@ export default function ProjectsPage() {
                                 )}
                             </div>
                         ) : (
-                            <div className="space-y-4 flex-1 overflow-hidden flex flex-col">
-                                <p className="text-sm text-[var(--muted-foreground)]">
-                                    Select a GitHub repository to import:
-                                </p>
+                            <div className="space-y-6 flex-1 overflow-hidden flex flex-col">
+                                <div className="flex items-center justify-between">
+                                    <p className="text-sm font-medium text-[var(--muted-foreground)]">
+                                        Select a repository to import:
+                                    </p>
+                                    {githubStatus.connected && (
+                                        <div className="flex items-center gap-2 text-xs px-3 py-1 bg-green-500/10 text-green-500 rounded-full border border-green-500/20">
+                                            <div className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></div>
+                                            Connected
+                                        </div>
+                                    )}
+                                </div>
 
                                 {!githubStatus.connected && (
-                                    <div className="flex flex-col items-center justify-center py-8 text-center bg-[var(--muted)]/30 border border-[var(--border)] rounded-xl">
-                                        <AlertCircle className="w-8 h-8 text-amber-500 mb-3" />
-                                        <h3 className="font-medium text-sm">GitHub Not Connected</h3>
-                                        <p className="text-xs text-[var(--muted-foreground)] mb-4 mt-1 px-4 text-balance">
-                                            You need to configure your GitHub token to import repositories.
-                                        </p>
-                                        <Link href="/settings/integrations" className="px-4 py-2 bg-[var(--primary)] text-white text-xs font-medium rounded-lg">
-                                            Go to Integrations
-                                        </Link>
+                                    <div className="relative group overflow-hidden rounded-2xl">
+                                        <div className="absolute inset-0 bg-gradient-to-br from-amber-500/10 to-[var(--primary)]/5 opacity-50"></div>
+                                        <div className="flex flex-col items-center justify-center py-12 text-center bg-[var(--surface-elevated)]/50 border border-[var(--border)]/70 backdrop-blur-md relative z-10">
+                                            <div className="w-16 h-16 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center mb-4 relative">
+                                                <div className="absolute inset-0 bg-amber-500/20 rounded-full blur-xl animate-pulse"></div>
+                                                <AlertCircle className="w-8 h-8 text-amber-500 relative z-10" />
+                                            </div>
+                                            <h3 className="font-semibold text-lg text-[var(--foreground)] tracking-tight">GitHub Not Connected</h3>
+                                            <p className="text-sm text-[var(--muted-foreground)] mb-6 mt-2 px-6 max-w-[300px] text-balance">
+                                                Link your GitHub account to directly import and scan your repositories.
+                                            </p>
+                                            <Link
+                                                href="/settings/integrations"
+                                                className="group/btn relative px-6 py-2.5 rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] overflow-hidden hover:border-[var(--primary)]/50 hover:shadow-[0_0_20px_rgba(139,92,246,0.15)] transition-all duration-300"
+                                            >
+                                                <div className="absolute inset-0 bg-gradient-to-r from-[var(--primary)]/10 to-transparent translate-x-[-100%] group-hover/btn:translate-x-0 transition-transform duration-500"></div>
+                                                <span className="relative text-sm font-medium text-[var(--foreground)] flex items-center gap-2">
+                                                    Go to Integrations <ArrowRight className="w-4 h-4 opacity-70 group-hover/btn:translate-x-1 transition-transform" />
+                                                </span>
+                                            </Link>
+                                        </div>
                                     </div>
                                 )}
 
                                 {githubStatus.connected && (
-                                    <div className="flex-1 overflow-y-auto space-y-2 border border-[var(--border)] rounded-xl p-2.5 bg-[var(--muted)]/30">
+                                    <div className="flex-1 overflow-y-auto pr-2 space-y-3 custom-scrollbar">
                                         {loadingGithubRepos ? (
-                                            <div className="text-center py-8 text-[var(--muted-foreground)] animate-pulse">Loading repositories...</div>
+                                            Array.from({ length: 4 }).map((_, i) => (
+                                                <div key={i} className="w-full p-4 rounded-xl bg-[var(--muted)]/20 border border-[var(--border)]/50 animate-pulse flex items-center justify-between">
+                                                    <div className="flex gap-4 items-center">
+                                                        <div className="w-8 h-8 rounded-full bg-[var(--muted)]/50"></div>
+                                                        <div className="space-y-2">
+                                                            <div className="h-4 w-32 bg-[var(--muted)]/50 rounded"></div>
+                                                            <div className="h-3 w-48 bg-[var(--muted)]/30 rounded"></div>
+                                                        </div>
+                                                    </div>
+                                                    <div className="w-16 h-8 bg-[var(--muted)]/50 rounded-lg"></div>
+                                                </div>
+                                            ))
                                         ) : githubRepos.length === 0 ? (
-                                            <div className="text-center py-8 text-[var(--muted-foreground)]">No repositories found on GitHub.</div>
+                                            <div className="flex flex-col items-center justify-center py-10 text-[var(--muted-foreground)] bg-[var(--muted)]/10 rounded-xl border border-[var(--border)] border-dashed">
+                                                <Github className="w-10 h-10 mb-3 opacity-20" />
+                                                <p className="text-sm">No repositories found on GitHub.</p>
+                                            </div>
                                         ) : (
                                             githubRepos.map((repo) => (
                                                 <div
                                                     key={repo.full_name}
-                                                    className="w-full flex items-center justify-between p-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] hover:border-[var(--accent)]/40 hover:shadow-sm transition-all duration-200 text-left group"
+                                                    className="relative group w-full p-4 rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)]/70 hover:border-[var(--primary)]/40 hover:shadow-[0_4px_20px_rgba(0,0,0,0.1)] transition-all duration-300 transform hover:-translate-y-0.5 overflow-hidden flex items-center justify-between"
                                                 >
-                                                    <div>
-                                                        <div className="font-medium text-sm flex items-center gap-2">
-                                                            <Github className="w-4 h-4 text-[var(--accent)]" />
-                                                            {repo.name}
+                                                    <div className="absolute inset-0 bg-gradient-to-r from-[var(--primary)]/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+                                                    <div className="relative z-10 flex flex-col gap-1.5 min-w-0">
+                                                        <div className="font-semibold text-sm flex items-center gap-2.5 text-[var(--foreground)]/90 group-hover:text-[var(--primary)] transition-colors">
+                                                            <Github className="w-4 h-4" />
+                                                            <span className="truncate">{repo.name}</span>
                                                             {repo.private && (
-                                                                <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-[var(--muted)] text-[var(--muted-foreground)] border border-[var(--border)] uppercase font-semibold">Private</span>
+                                                                <span className="text-[9px] px-2 py-0.5 rounded-full bg-slate-500/10 text-slate-400 border border-slate-500/20 uppercase font-bold tracking-wider">Private</span>
                                                             )}
                                                         </div>
-                                                        <div className="text-xs text-[var(--muted-foreground)] mt-0.5 truncate max-w-[300px]">
-                                                            {repo.full_name}
+                                                        <div className="text-xs text-[var(--muted-foreground)]/70 truncate flex items-center gap-1.5">
+                                                            <span>{repo.full_name}</span>
                                                         </div>
                                                     </div>
                                                     <Button
                                                         size="sm"
-                                                        variant="outline"
                                                         onClick={() => handleGithubImport(repo)}
                                                         disabled={isImporting}
+                                                        className="relative z-10 bg-[var(--muted)] text-[var(--foreground)] hover:bg-[var(--primary)] hover:text-white border-0 hover:shadow-md transition-all duration-200 min-w-[80px]"
                                                     >
-                                                        {isImporting ? 'Importing...' : 'Import'}
+                                                        {isImporting ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Import'}
                                                     </Button>
                                                 </div>
                                             ))

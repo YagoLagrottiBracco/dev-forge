@@ -5,7 +5,6 @@ import { ActiveAgentsCard } from '@/components/agents/active-agents-card';
 import { LiveTerminal } from '@/components/agents/live-terminal';
 import { CommandCenter } from '@/components/agents/command-center';
 import { TaskQueue } from '@/components/agents/task-queue';
-import { AgentConfig } from '@/components/agents/agent-config';
 import { PerformanceCharts } from '@/components/agents/performance-charts';
 import { ContextInspector } from '@/components/agents/context-inspector';
 import { ActivityTimeline } from '@/components/agents/activity-timeline';
@@ -72,7 +71,6 @@ export default function AgentsDashboard() {
                 </div>
                 <div className="lg:col-span-4 h-full flex flex-col gap-6">
                     <TaskQueue />
-                    <AgentConfig />
                 </div>
             </div>
 

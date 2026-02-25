@@ -146,34 +146,47 @@ export default function ProjectKanbanPage() {
     return (
         <div className="space-y-6 animate-slide-up-fade">
             {/* Header */}
-            <div className="flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                    <Link
-                        href="/projects"
-                        className="p-2.5 rounded-xl hover:bg-[var(--muted)]/60 transition-all duration-200 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+            <div className="flex flex-col gap-6">
+                <div className="flex items-start justify-between">
+                    <div className="flex items-center gap-4">
+                        <Link
+                            href="/projects"
+                            className="p-2.5 rounded-xl bg-[var(--surface-elevated)]/50 hover:bg-[var(--muted)] border border-[var(--border)] transition-all duration-200 text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:shadow-sm flex-shrink-0 mt-1"
+                        >
+                            <ArrowLeft className="w-5 h-5" />
+                        </Link>
+                        <div className="flex flex-col flex-1 min-w-0">
+                            <h1 className="text-3xl font-bold tracking-tight bg-gradient-to-r from-white to-white/70 text-transparent bg-clip-text truncate">
+                                {project?.name}
+                            </h1>
+                            <p className="text-sm text-[var(--muted-foreground)] font-mono mt-1 flex items-center gap-2 truncate">
+                                <span className="w-1.5 h-1.5 rounded-full bg-purple-500 animate-pulse shadow-[0_0_10px_rgba(168,85,247,0.8)] flex-shrink-0"></span>
+                                <span className="truncate">{project?.pathToLocalRepo}</span>
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        onClick={() => setShowCreate(true)}
+                        className="flex items-center gap-2 px-6 py-2.5 rounded-xl font-medium transition-all duration-300 text-sm bg-gradient-to-r from-[var(--primary)] to-[var(--gradient-end)] text-white hover:scale-105 hover:shadow-[0_0_25px_rgba(139,92,246,0.35)] shadow-lg"
                     >
-                        <ArrowLeft className="w-5 h-5" />
-                    </Link>
-                    <div>
-                        <h1 className="text-2xl font-bold">{project?.name}</h1>
-                        <p className="text-xs text-[var(--muted-foreground)] font-mono">
-                            {project?.pathToLocalRepo}
-                        </p>
-                        {project?.description && (
-                            <div className="mt-4 text-sm text-[var(--foreground)] opacity-90 prose prose-sm prose-invert max-w-none prose-p:leading-relaxed prose-a:text-[var(--primary)] text-balance">
+                        <Plus className="w-4 h-4" /> New Task
+                    </button>
+                </div>
+
+                {/* Premium Description Card */}
+                {project?.description && (
+                    <div className="relative group">
+                        <div className="absolute inset-0 bg-gradient-to-r from-[var(--primary)]/10 via-[var(--accent)]/5 to-transparent blur-xl opacity-50 group-hover:opacity-100 transition-opacity duration-500 rounded-3xl -z-10"></div>
+                        <div className="glass rounded-2xl p-6 border border-[var(--border)]/50 shadow-sm backdrop-blur-md relative overflow-hidden">
+                            <div className="absolute top-0 left-0 w-1 h-full bg-gradient-to-b from-[var(--primary)] to-[var(--accent)]"></div>
+                            <div className="prose prose-sm prose-invert max-w-none prose-p:leading-relaxed prose-p:text-slate-300 prose-headings:text-slate-100 prose-a:text-[var(--primary)] prose-a:no-underline hover:prose-a:underline prose-li:text-slate-300">
                                 <ReactMarkdown>
                                     {project.description}
                                 </ReactMarkdown>
                             </div>
-                        )}
+                        </div>
                     </div>
-                </div>
-                <button
-                    onClick={() => setShowCreate(true)}
-                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-medium transition-all duration-200 text-sm bg-gradient-to-r from-[var(--primary)] to-[var(--gradient-end)] text-white hover:shadow-[0_0_20px_rgba(139,92,246,0.25)]"
-                >
-                    <Plus className="w-4 h-4" /> New Task
-                </button>
+                )}
             </div>
 
             {/* Create Task Modal */}

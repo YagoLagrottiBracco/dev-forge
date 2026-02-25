@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { toast } from 'sonner';
 
 export default function ProfilePage() {
-    const { user, login } = useAuth(); // login updates user in context
+    const { user, updateUser } = useAuth(); // login updates user in context
     const [isLoading, setIsLoading] = useState(false);
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
@@ -28,12 +28,9 @@ export default function ProfilePage() {
         try {
             const res = await api.auth.updateProfile({ name, email });
             // update context with new user data
-            // We need to re-login essentially to update state, or have an update method.
-            // For now, assume login refreshes state if we pass token back or just user.
-            // But we don't have token in response here, only user.
-            // AuthContext `login` takes token.
-            // We can just manually check /profile or refresh page, but that's bad UX.
-            // Let's rely on toast success for now.
+            if (res.user) {
+                updateUser(res.user);
+            }
             toast.success('Profile updated successfully');
         } catch (error: any) {
             toast.error(error.message || 'Update failed');
