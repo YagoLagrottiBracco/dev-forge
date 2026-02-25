@@ -46,9 +46,10 @@ export default function ProjectsPage() {
     const [createGithubRepo, setCreateGithubRepo] = useState(false);
     const [isPrivate, setIsPrivate] = useState(true);
     const [generateReadme, setGenerateReadme] = useState(true);
-    const [githubStatus, setGithubStatus] = useState<{ connected: boolean; username: string | null }>({
+    const [githubStatus, setGithubStatus] = useState<{ connected: boolean; username: string | null; avatar?: string; scopes?: string[] }>({
         connected: false,
         username: null,
+        scopes: [],
     });
     const [creationStep, setCreationStep] = useState<{ step: string, message: string } | null>(null);
     const [creationLog, setCreationLog] = useState<{ step: string, message: string, timestamp: number }[]>([]);
@@ -321,6 +322,11 @@ export default function ProjectsPage() {
                                         </p>
                                     </div>
                                 </label>
+                                {deleteGithubRepo && githubStatus.connected && githubStatus.scopes && !githubStatus.scopes.includes('delete_repo') && (
+                                    <div className="mt-3 text-[10px] leading-tight text-amber-500 bg-amber-500/10 p-2 rounded border border-amber-500/20">
+                                        <strong>Warning:</strong> Your GitHub token lacks the <code>delete_repo</code> scope. This deletion will likely fail remotely.
+                                    </div>
+                                )}
                             </div>
                         )}
 

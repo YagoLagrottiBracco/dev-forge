@@ -1,10 +1,11 @@
 import { Controller, Request, Post, UseGuards, Body, Get, Put } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { AuthService } from './auth.service';
+import { UsersService } from '../users/users.service';
 
 @Controller('auth')
 export class AuthController {
-    constructor(private authService: AuthService) { }
+    constructor(private authService: AuthService, private usersService: UsersService) { }
 
     @UseGuards(AuthGuard('local'))
     @Post('login')
@@ -19,7 +20,13 @@ export class AuthController {
 
     @UseGuards(AuthGuard('jwt'))
     @Get('profile')
-    getProfile(@Request() req) {
+    async getProfile(@Request() req) {
+        const user = await this.usersService.findById(req.user.id);
+        if (user) {
+            // eslint-disable-next-line @typescript-eslint/no-unused-vars
+            const { password, ...result } = user;
+            return result;
+        }
         return req.user;
     }
 

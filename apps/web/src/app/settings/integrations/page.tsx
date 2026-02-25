@@ -13,9 +13,10 @@ export default function IntegrationsPage() {
     const [isLoading, setIsLoading] = useState(false);
     const { refreshSettings, keysStatus, validateKeys } = useSettings();
     const [settings, setSettings] = useState<any>({});
-    const [githubStatus, setGithubStatus] = useState<{ connected: boolean; username: string | null }>({
+    const [githubStatus, setGithubStatus] = useState<{ connected: boolean; username: string | null; scopes?: string[] }>({
         connected: false,
         username: null,
+        scopes: [],
     });
 
     useEffect(() => {
@@ -107,8 +108,13 @@ export default function IntegrationsPage() {
                             >
                                 github.com/settings/tokens
                             </a>{' '}
-                            with <code className="text-xs bg-[var(--muted)] px-1 py-0.5 rounded">repo</code> scope.
+                            with <code className="text-xs bg-[var(--muted)] px-1 py-0.5 rounded">repo</code> and <code className="text-xs bg-[var(--muted)] px-1 py-0.5 rounded">delete_repo</code> scopes.
                         </p>
+                        {githubStatus.connected && githubStatus.scopes && !githubStatus.scopes.includes('delete_repo') && (
+                            <div className="mt-2 text-xs text-amber-500 bg-amber-500/10 p-2.5 rounded border border-amber-500/20">
+                                <strong>Warning:</strong> Your token is missing the <code>delete_repo</code> scope. You won&apos;t be able to delete GitHub repositories directly from the DevForge dashboard until you add this scope to your token.
+                            </div>
+                        )}
                     </div>
                 </CardContent>
             </Card>

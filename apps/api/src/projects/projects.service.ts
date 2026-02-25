@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, Logger, StreamableFile } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ConfigService } from '@nestjs/config';
 import { GitHubService } from './github.service';
@@ -10,6 +10,7 @@ import { existsSync } from 'fs';
 import { ChatAnthropic } from '@langchain/anthropic';
 import { ChatOpenAI } from '@langchain/openai';
 import { HumanMessage } from '@langchain/core/messages';
+import { Response } from 'express';
 
 import { EventsGateway } from '../gateway/events.gateway';
 
@@ -35,14 +36,14 @@ export class ProjectsService {
         });
 
         if (!settings?.githubToken) {
-            return { connected: false, username: null };
+            return { connected: false, username: null, scopes: [] };
         }
 
         try {
             const user = await this.github.validateToken(settings.githubToken);
-            return { connected: true, username: user.login, avatar: user.avatar_url };
+            return { connected: true, username: user.login, avatar: user.avatar_url, scopes: user.scopes };
         } catch (e) {
-            return { connected: false, username: null, error: 'Invalid token' };
+            return { connected: false, username: null, scopes: [], error: 'Invalid token' };
         }
     }
 
@@ -369,9 +370,18 @@ export class ProjectsService {
         // Initialize git if needed
         notify('git_init', 'Initializing Git repository...');
         const git = simpleGit(projectPath);
+
+        let shouldInit = false;
         try {
+            // Check if THIS directory contains a .git folder (to avoid accidentally picking up parent repo context)
+            await fs.access(path.join(projectPath, '.git'));
+            // Just double check it is a valid git
             await git.status();
         } catch {
+            shouldInit = true;
+        }
+
+        if (shouldInit) {
             await git.init();
             await git.addConfig('user.name', 'DevForge Agent');
             await git.addConfig('user.email', 'agent@devforge.local');
@@ -608,5 +618,38 @@ export class ProjectsService {
 
             return { status: 'started', pid: child.pid };
         }
+    }
+
+    async exportProject(id: string, res: any): Promise<StreamableFile> {
+        const project = await this.findOne(id);
+        const projectPath = project.pathToLocalRepo;
+
+        if (!existsSync(projectPath)) {
+            throw new NotFoundException(`Project directory not found: ${projectPath}`);
+        }
+
+        const safeName = project.name.replace(/[^a-z0-9]/gi, '_').toLowerCase();
+
+        // Headers are now set by the Controller decorator @Header
+        const archiver = require('archiver');
+        const archive = archiver('zip', {
+            zlib: { level: 9 }
+        });
+
+        archive.on('error', (err) => {
+            this.logger.error(`Export failed for ${project.name}: ${err.message}`);
+        });
+
+        // Trigger the archiving process asynchronously without blocking the stream
+        setTimeout(() => {
+            archive.glob('**/*', {
+                cwd: projectPath,
+                ignore: ['node_modules/**', '.git/**', '.next/**'],
+                dot: true
+            });
+            archive.finalize();
+        }, 0);
+
+        return new StreamableFile(archive);
     }
 }

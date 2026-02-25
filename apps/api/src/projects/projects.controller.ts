@@ -1,4 +1,5 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, ParseBoolPipe } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, ParseBoolPipe, Res, StreamableFile, Header } from '@nestjs/common';
+import { Response } from 'express';
 import { ProjectsService } from './projects.service';
 import { GitHubService } from './github.service';
 import { CreateProjectDTO } from '@dev-forge/shared';
@@ -91,5 +92,11 @@ export class ProjectsController {
     @Post(':id/dev-server')
     controlDevServer(@Param('id') id: string, @Body() body: { action: 'start' | 'stop' }) {
         return this.service.controlDevServer(id, body.action);
+    }
+
+    @Get(':id/export')
+    @Header('Content-Type', 'application/zip')
+    async exportProject(@Param('id') id: string, @Res({ passthrough: true }) res: any): Promise<StreamableFile> {
+        return this.service.exportProject(id, res);
     }
 }

@@ -15,6 +15,7 @@ interface GitHubUser {
     login: string;
     avatar_url: string;
     name: string | null;
+    scopes: string[];
 }
 
 @Injectable()
@@ -39,7 +40,11 @@ export class GitHubService {
             throw new Error(error.message || `GitHub API error: ${res.status}`);
         }
 
-        return res.json();
+        const data = await res.json();
+        const scopesHeader = res.headers.get('x-oauth-scopes') || '';
+        const scopes = scopesHeader.split(',').map(s => s.trim()).filter(Boolean);
+
+        return { ...data, scopes };
     }
 
     /**

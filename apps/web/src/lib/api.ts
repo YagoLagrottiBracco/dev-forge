@@ -52,6 +52,23 @@ export const api = {
         getGithubRepos: () => request<any[]>('/projects/github/repos'),
         controlDevServer: (id: string, action: 'start' | 'stop') =>
             request<any>(`/projects/${id}/dev-server`, { method: 'POST', body: JSON.stringify({ action }) }),
+        exportProjectAsZip: async (id: string, projectName: string) => {
+            const token = localStorage.getItem('token');
+            const res = await fetch(`${API_BASE}/projects/${id}/export`, {
+                headers: token ? { Authorization: `Bearer ${token}` } : {}
+            });
+            if (!res.ok) throw new Error('Failed to export project');
+            const blob = await res.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.style.display = 'none';
+            a.href = url;
+            a.download = `${projectName.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.zip`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.URL.revokeObjectURL(url);
+        }
     },
 
     // ─── Tasks ─────────────────────────────────

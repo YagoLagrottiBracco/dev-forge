@@ -12,7 +12,7 @@ import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { Progress } from "@/components/ui/progress";
 
-export function ProjectCard({ project, onDelete }: { project: any, onDelete: (id: string) => void }) {
+export function ProjectCard({ project, onDelete }: { project: any, onDelete: (project: any) => void }) {
     const [techStack, setTechStack] = useState<string[]>([]);
     const [gitStatus, setGitStatus] = useState<any>(null);
     const [health, setHealth] = useState<any>(null);
@@ -72,44 +72,11 @@ export function ProjectCard({ project, onDelete }: { project: any, onDelete: (id
                             </p>
                         </div>
                     </div>
-                    {/* Tech Stack Icons (Mock/Text for now) */}
-                    <div className="flex gap-1">
-                        {techStack.slice(0, 3).map(Tech => (
-                            <Badge key={Tech} variant="outline" className="text-[10px] px-1 py-0 h-5">
-                                {Tech}
-                            </Badge>
-                        ))}
-                        {techStack.length > 3 && <Badge variant="outline" className="text-[10px] px-1 py-0 h-5">+{techStack.length - 3}</Badge>}
-                    </div>
                 </div>
             </CardHeader>
 
             <CardContent className="flex-1 pb-2 px-4 space-y-4">
-                {/* Stats Row */}
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div className="bg-[var(--muted)]/50 p-2.5 rounded-xl flex flex-col items-center">
-                        <span className="text-[var(--muted-foreground)]">Health</span>
-                        <div className="flex items-center gap-1 font-bold text-green-500">
-                            <Activity className="w-3 h-3" /> {health?.score || '-'}%
-                        </div>
-                    </div>
-                    <div className="bg-[var(--muted)]/50 p-2.5 rounded-xl flex flex-col items-center">
-                        <span className="text-[var(--muted-foreground)]">Dev Server</span>
-                        <button onClick={toggleDevServer} className={`flex items-center gap-1 font-bold ${devServer.status === 'started' ? 'text-green-500 animate-pulse' : 'text-[var(--muted-foreground)] hover:text-white'}`}>
-                            {devServer.status === 'started' ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
-                            {devServer.status === 'started' ? 'ON' : 'OFF'}
-                        </button>
-                    </div>
-                </div>
 
-                {/* Progress */}
-                <div className="space-y-1">
-                    <div className="flex justify-between text-[10px] text-[var(--muted-foreground)]">
-                        <span>Tasks Progress</span>
-                        <span>{project._count?.tasks || 0} items</span>
-                    </div>
-                    <Progress value={45} className="h-1" />
-                </div>
 
                 {/* Quick Task */}
                 <form onSubmit={handleQuickTask} className="flex gap-2">
@@ -132,13 +99,10 @@ export function ProjectCard({ project, onDelete }: { project: any, onDelete: (id
                     </Link>
                 </Button>
                 <div className="flex gap-1">
-                    <Button variant="ghost" size="icon" className="h-7 w-7 text-[var(--muted-foreground)] hover:text-white">
-                        <Terminal className="w-3 h-3" />
-                    </Button>
                     <Button
                         variant="ghost" size="icon"
                         className="h-7 w-7 text-[var(--muted-foreground)] hover:text-destructive"
-                        onClick={() => onDelete(project.id)}
+                        onClick={() => onDelete(project)}
                     >
                         <Trash2 className="w-3 h-3" />
                     </Button>
