@@ -65,19 +65,6 @@ declare module '@langchain/langgraph-checkpoint' {
     }
 }
 
-declare module '@langchain/community/chat_models/ollama' {
-    import { BaseChatModel } from '@langchain/core/language_models/chat_models';
-
-    export class ChatOllama extends BaseChatModel {
-        constructor(config: {
-            baseUrl?: string;
-            model?: string;
-            temperature?: number;
-            numCtx?: number;
-            [key: string]: any;
-        });
-    }
-}
 
 declare module '@langchain/openai' {
     import { BaseChatModel } from '@langchain/core/language_models/chat_models';
@@ -91,5 +78,45 @@ declare module '@langchain/openai' {
             configuration?: { baseURL?: string;[key: string]: any };
             [key: string]: any;
         });
+    }
+
+    export class OpenAIEmbeddings {
+        constructor(config: {
+            openAIApiKey?: string;
+            modelName?: string;
+            [key: string]: any;
+        });
+        embedDocuments(documents: string[]): Promise<number[][]>;
+        embedQuery(document: string): Promise<number[]>;
+    }
+}
+
+declare module '@langchain/community/vectorstores/pgvector' {
+    export class PGVectorStore {
+        constructor(embeddings: any, config: any);
+        ensureTableInDatabase(): Promise<void>;
+        addDocuments(docs: any[]): Promise<void>;
+        similaritySearch(query: string, k?: number, filter?: Record<string, any>): Promise<any[]>;
+    }
+}
+
+declare module '@langchain/core/documents' {
+    export class Document {
+        pageContent: string;
+        metadata: Record<string, any>;
+        constructor(fields: { pageContent: string; metadata?: Record<string, any> });
+    }
+}
+
+declare module '@langchain/textsplitters' {
+    export class RecursiveCharacterTextSplitter {
+        constructor(fields?: Partial<{
+            chunkSize: number;
+            chunkOverlap: number;
+            keepSeparator: boolean;
+            separators: string[];
+        }>);
+        static fromLanguage(language: string, options: any): RecursiveCharacterTextSplitter;
+        createDocuments(texts: string[], metadatas?: Record<string, any>[]): Promise<any[]>;
     }
 }

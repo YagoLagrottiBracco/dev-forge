@@ -6,6 +6,7 @@ import { CommandTool } from '../tools/command.tool';
 import { FileSystemTool } from '../tools/filesystem.tool';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EventsGateway } from '../../gateway/events.gateway';
+import { AnthropicProvider } from '../providers/anthropic.provider';
 
 const SECURITY_SYSTEM_PROMPT = `You are a Lead Security Engineer. Review the following code changes for security vulnerabilities.
 Focus on:
@@ -29,12 +30,15 @@ export class SecurityNode {
     constructor(
         private readonly prisma: PrismaService,
         private readonly gateway: EventsGateway,
+        private readonly anthropicProvider: AnthropicProvider,
     ) { }
 
-    createNode(llm: BaseChatModel, commandTool: CommandTool, fsTool: FileSystemTool) {
+    createNode(commandTool: CommandTool, fsTool: FileSystemTool) {
         return async (state: TaskState): Promise<Partial<TaskState>> => {
             this.log(state, 'Starting Security Review...');
             const issues: string[] = [];
+
+            const llm = await this.anthropicProvider.getChatModel(state.ownerId);
 
             // 1. Static Analysis: Secret Scanning (Regex)
             const secretPatterns = [
@@ -86,7 +90,7 @@ export class SecurityNode {
                     }
 
                     if (codeContext) {
-                        const response = await llm.invoke([
+                        const response = await (llm as any).invoke([
                             new SystemMessage(SECURITY_SYSTEM_PROMPT),
                             new HumanMessage(`Review these changes:\n${codeContext}`),
                         ]);

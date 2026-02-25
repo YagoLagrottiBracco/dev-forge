@@ -14,33 +14,8 @@ import { FileSystemTool } from './tools/filesystem.tool';
 import { GitTool } from './tools/git.tool';
 import { CommandTool } from './tools/command.tool';
 import { CodebaseSearchTool } from './tools/codebase-search.tool';
-import { LLMProviderService } from '../config/llm-provider.service';
-import { OllamaConfigService } from '../config/ollama.config';
-
-// Mock factories must be defined before imports are used, but vi.mock is hoisted.
-// We use classes inside factories to avoid scope issues.
-vi.mock('../config/llm-provider.service', () => {
-    class MockLLMProviderService {
-        createChatModel = () => ({});
-    }
-    return {
-        __esModule: true,
-        LLMProviderService: MockLLMProviderService,
-        default: { LLMProviderService: MockLLMProviderService }
-    };
-});
-
-vi.mock('../config/ollama.config', () => {
-    class MockOllamaConfigService {
-        buildModelConfig = () => ({});
-        getDefaultAgentConfig = () => ({});
-    }
-    return {
-        __esModule: true,
-        OllamaConfigService: MockOllamaConfigService,
-        default: { OllamaConfigService: MockOllamaConfigService }
-    };
-});
+import { PaymentService } from '../payment/payment.service';
+import { NotificationService } from '../notification/notification.service';
 
 vi.mock('../vector-store/vector-store.service', () => {
     class MockVectorStoreService {
@@ -57,6 +32,7 @@ describe('AgentService', () => {
     let service: AgentService;
     let prisma: any;
     let gateway: any;
+    let paymentService: any;
 
     beforeEach(async () => {
         prisma = {
@@ -87,6 +63,11 @@ describe('AgentService', () => {
             emitTaskCompleted: vi.fn(),
         };
 
+        paymentService = {
+            checkCredits: vi.fn().mockResolvedValue(true),
+            deductCredit: vi.fn().mockResolvedValue(true),
+        };
+
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 AgentService,
@@ -102,8 +83,8 @@ describe('AgentService', () => {
                 { provide: GitTool, useValue: {} },
                 { provide: CommandTool, useValue: {} },
                 { provide: CodebaseSearchTool, useValue: {} },
-                { provide: LLMProviderService, useValue: { createChatModel: vi.fn() } },
-                { provide: OllamaConfigService, useValue: { buildModelConfig: vi.fn(), getDefaultAgentConfig: vi.fn() } },
+                { provide: PaymentService, useValue: paymentService },
+                { provide: NotificationService, useValue: { sendNotification: vi.fn() } },
             ],
         }).compile();
 
@@ -123,8 +104,8 @@ describe('AgentService', () => {
                 status: 'WAITING_FOR_APPROVAL',
                 project: {
                     agentConfig: {
-                        provider: 'ollama',
-                        model: 'llama3'
+                        provider: 'anthropic',
+                        model: 'claude-3-5'
                     }
                 }
             };
@@ -139,14 +120,14 @@ describe('AgentService', () => {
             };
 
             prisma.task.findUnique.mockResolvedValue(mockTask);
-            prisma.task.findUniqueOrThrow.mockResolvedValue(mockTask); // Add this mock!
+            prisma.task.findUniqueOrThrow.mockResolvedValue(mockTask);
             prisma.agentRun.findFirst.mockResolvedValue(mockRun);
             prisma.spec.findUnique.mockResolvedValue(mockSpec);
-            prisma.spec.findUniqueOrThrow.mockResolvedValue(mockSpec); // Add this mock!
+            prisma.spec.findUniqueOrThrow.mockResolvedValue(mockSpec);
             prisma.task.update.mockResolvedValue(mockTask);
             prisma.agentRun.update.mockResolvedValue(mockRun);
 
-            // Spy on runAgentThread using prototype access or casting
+            // Spy on runAgentThread
             const runThreadSpy = vi.spyOn(service as any, 'runAgentThread').mockResolvedValue(undefined);
 
             await service.resumeAfterApproval(taskId, true, 'Go ahead');
@@ -159,13 +140,11 @@ describe('AgentService', () => {
             expect(runThreadSpy).toHaveBeenCalledTimes(2);
             expect(runThreadSpy).toHaveBeenCalledWith(
                 mockTask,
-                expect.any(Object), // config
                 mockRun.id,
                 expect.objectContaining({ subTaskId: 'sub-1', role: 'frontend' })
             );
             expect(runThreadSpy).toHaveBeenCalledWith(
                 mockTask,
-                expect.any(Object), // config
                 mockRun.id,
                 expect.objectContaining({ subTaskId: 'sub-2', role: 'backend' })
             );

@@ -21,7 +21,7 @@ interface AgentRun {
 export function ActiveAgentsCard({ data }: { data: AgentRun[] }) {
     if (!data || data.length === 0) {
         return (
-            <Card className="h-full border-dashed border-2 flex items-center justify-center p-6 bg-muted/50">
+            <Card className="h-full border-dashed border-2 flex items-center justify-center p-6 bg-muted/50 rounded-2xl">
                 <div className="text-center text-muted-foreground">
                     <Bot className="w-12 h-12 mx-auto mb-2 opacity-50" />
                     <p>No active agents running.</p>
@@ -43,7 +43,7 @@ export function ActiveAgentsCard({ data }: { data: AgentRun[] }) {
             </CardHeader>
             <CardContent className="space-y-4">
                 {data.map((run) => (
-                    <div key={run.id} className="p-4 rounded-lg border bg-card/50 hover:bg-card/80 transition-all group">
+                    <div key={run.id} className="p-4 rounded-xl border border-[var(--border)] bg-card/50 hover:bg-card/80 hover:shadow-sm transition-all duration-200 group">
                         <div className="flex justify-between items-start mb-2">
                             <div>
                                 <h3 className="font-medium text-sm text-foreground/90">{run.task.project.name}</h3>

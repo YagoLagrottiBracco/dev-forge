@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, ParseBoolPipe } from '@nestjs/common';
 import { ProjectsService } from './projects.service';
 import { GitHubService } from './github.service';
 import { CreateProjectDTO } from '@dev-forge/shared';
@@ -56,8 +56,11 @@ export class ProjectsController {
     }
 
     @Delete(':id')
-    remove(@Param('id') id: string) {
-        return this.service.remove(id);
+    remove(
+        @Param('id') id: string,
+        @Query('deleteGithubRepo', new ParseBoolPipe({ optional: true })) deleteGithubRepo?: boolean
+    ) {
+        return this.service.remove(id, deleteGithubRepo);
     }
 
     @Get(':id/git-status')

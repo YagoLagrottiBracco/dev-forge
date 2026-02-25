@@ -13,7 +13,7 @@ interface SystemHealthData {
 }
 
 export function SystemHealth({ data }: { data: SystemHealthData }) {
-    if (!data) return <div className="h-full animate-pulse bg-muted rounded-lg" />;
+    if (!data) return <div className="h-full skeleton-shimmer" />;
 
     const memPercent = (data.memoryUsage.used / data.memoryUsage.total) * 100;
     const loadColor = data.cpuUsage > 2 ? 'text-red-500' : data.cpuUsage > 1 ? 'text-yellow-500' : 'text-green-500';
@@ -41,7 +41,7 @@ export function SystemHealth({ data }: { data: SystemHealthData }) {
                     </div>
                     <div className="h-1.5 w-full bg-secondary rounded-full overflow-hidden">
                         <div
-                            className="h-full bg-blue-500 transition-all duration-500"
+                            className="h-full bg-gradient-to-r from-blue-500 to-blue-400 transition-all duration-500 rounded-full"
                             style={{ width: `${memPercent}%` }}
                         />
                     </div>

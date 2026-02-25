@@ -41,7 +41,7 @@ export const api = {
         get: (id: string) => request<any>(`/projects/${id}`),
         create: (data: any) => request<any>('/projects', { method: 'POST', body: JSON.stringify(data) }),
         update: (id: string, data: any) => request<any>(`/projects/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
-        delete: (id: string) => request<void>(`/projects/${id}`, { method: 'DELETE' }),
+        delete: (id: string, deleteGithubRepo?: boolean) => request<void>(`/projects/${id}${deleteGithubRepo ? '?deleteGithubRepo=true' : ''}`, { method: 'DELETE' }),
         commit: (id: string, message: string) => request<any>(`/projects/${id}/commit`, { method: 'POST', body: JSON.stringify({ message }) }),
         push: (id: string) => request<any>(`/projects/${id}/push`, { method: 'POST' }),
         getGitStatus: (id: string) => request<any>(`/projects/${id}/git-status`),
@@ -69,8 +69,8 @@ export const api = {
     // ─── Approval ──────────────────────────────
     approval: {
         getSpec: (taskId: string) => request<any>(`/approval/${taskId}`),
-        approve: (taskId: string) =>
-            request<any>(`/approval/${taskId}`, { method: 'POST', body: JSON.stringify({ action: 'approve' }) }),
+        approve: (taskId: string, data?: any) =>
+            request<any>(`/approval/${taskId}`, { method: 'POST', body: JSON.stringify({ action: 'approve', ...data }) }),
         reject: (taskId: string, feedback: string) =>
             request<any>(`/approval/${taskId}`, { method: 'POST', body: JSON.stringify({ action: 'reject', feedback }) }),
     },
@@ -80,6 +80,7 @@ export const api = {
     payment: {
         getSettings: () => request<any>(`/payment/settings`),
         updateSettings: (data: any) => request<any>(`/payment/settings`, { method: 'PUT', body: JSON.stringify(data) }),
+        validateKeys: (data?: any) => request<{ openai: 'valid' | 'invalid' | 'untested', anthropic: 'valid' | 'invalid' | 'untested' }>(`/payment/settings/validate-keys`, { method: 'POST', body: JSON.stringify(data || {}) }),
         createCheckoutSession: (priceId: string, isOneTime?: boolean) => request<{ url: string }>(`/payment/checkout`, { method: 'POST', body: JSON.stringify({ priceId, isOneTime }) }),
         createPortalSession: () => request<{ url: string }>(`/payment/portal`, { method: 'POST' }),
     },

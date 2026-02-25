@@ -48,21 +48,21 @@ export function FilePreviewModal({
     return (
         <div
             ref={overlayRef}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-fade-in"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-md animate-fade-in"
             onClick={(e) => {
                 if (e.target === overlayRef.current) onClose();
             }}
         >
-            <div className="w-full max-w-4xl max-h-[85vh] m-4 rounded-xl bg-[var(--card)] border border-[var(--border)] shadow-2xl flex flex-col overflow-hidden">
+            <div className="w-full max-w-4xl max-h-[85vh] m-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xl shadow-black/30 flex flex-col overflow-hidden animate-scale-in">
                 {/* Header */}
-                <div className="flex items-center justify-between px-5 py-3 bg-[#1a1a1a] border-b border-[var(--border)]">
+                <div className="flex items-center justify-between px-5 py-3.5 bg-[var(--surface-elevated)] border-b border-[var(--border)] rounded-t-2xl">
                     <div className="flex items-center gap-3 min-w-0">
                         <FileCode2 className="w-4 h-4 text-[var(--accent)] flex-shrink-0" />
                         <div className="min-w-0">
                             <p className="text-sm font-mono font-medium truncate">{filePath}</p>
                             <p className="text-xs text-[var(--muted-foreground)] truncate">{description}</p>
                         </div>
-                        <span className="ml-2 text-[10px] px-2 py-0.5 rounded bg-[var(--muted)] text-[var(--muted-foreground)] flex-shrink-0">
+                        <span className="ml-2 text-[10px] px-2.5 py-0.5 rounded-full bg-[var(--muted)] text-[var(--muted-foreground)] flex-shrink-0">
                             {language}
                         </span>
                     </div>
@@ -70,7 +70,7 @@ export function FilePreviewModal({
                         {content && (
                             <button
                                 onClick={handleCopy}
-                                className="p-1.5 rounded-md hover:bg-[var(--muted)] transition-colors text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                                className="p-1.5 rounded-lg hover:bg-[var(--muted)] transition-all duration-200 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                                 title="Copy content"
                             >
                                 {copied ? <Check className="w-4 h-4 text-green-400" /> : <Copy className="w-4 h-4" />}

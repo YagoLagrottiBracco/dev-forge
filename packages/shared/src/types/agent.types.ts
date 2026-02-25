@@ -19,10 +19,8 @@ export interface AgentStep {
 // ─── LLM Provider Config ──────────────────────────────────
 
 export enum LLMProvider {
-    OLLAMA = 'ollama',
-    DEEPSEEK_API = 'deepseek_api',
-    QWEN_API = 'qwen_api',
-    OPENAI_COMPATIBLE = 'openai_compatible',
+    ANTHROPIC = 'anthropic',
+    OPENAI = 'openai',
 }
 
 export interface LLMModelConfig {
@@ -42,45 +40,43 @@ export interface AgentConfig {
 
 // ─── Default Configs ──────────────────────────────────────
 
-export const DEFAULT_OLLAMA_CONFIG: AgentConfig = {
+export const DEFAULT_ANTHROPIC_CONFIG: AgentConfig = {
     architect: {
-        provider: LLMProvider.OLLAMA,
-        model: 'llama3.2',
+        provider: LLMProvider.ANTHROPIC,
+        model: 'claude-3-5-sonnet-20240620',
         temperature: 0.7,
-        maxTokens: 4096, // Reduced for GTX 1050 (4GB VRAM)
+        maxTokens: 8192,
     },
     coder: {
-        provider: LLMProvider.OLLAMA,
-        model: 'llama3.2', // Using same model to save VRAM on context switching
+        provider: LLMProvider.ANTHROPIC,
+        model: 'claude-3-5-sonnet-20240620',
         temperature: 0.1,
-        maxTokens: 4096, // Reduced for GTX 1050 (4GB VRAM)
+        maxTokens: 8192,
     },
     visionQA: {
-        provider: LLMProvider.OLLAMA,
-        model: 'llama3.2', // Fallback to same model (no vision, text-only QA)
+        provider: LLMProvider.ANTHROPIC,
+        model: 'claude-3-5-sonnet-20240620',
         temperature: 0.3,
-        maxTokens: 2048,
+        maxTokens: 4096,
     },
 };
 
 export const DEFAULT_API_CONFIG: AgentConfig = {
     architect: {
-        provider: LLMProvider.DEEPSEEK_API,
-        model: 'deepseek-reasoner',
+        provider: LLMProvider.ANTHROPIC,
+        model: 'claude-3-5-sonnet-20240620',
         temperature: 0.7,
-        maxTokens: 32768,
-        baseUrl: 'https://api.deepseek.com',
+        maxTokens: 8192,
     },
     coder: {
-        provider: LLMProvider.QWEN_API,
-        model: 'qwen2.5-coder-32b-instruct',
+        provider: LLMProvider.ANTHROPIC,
+        model: 'claude-3-5-sonnet-20240620',
         temperature: 0.1,
-        maxTokens: 32768,
-        baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+        maxTokens: 8192,
     },
     visionQA: {
-        provider: LLMProvider.OLLAMA,
-        model: 'llava:34b',
+        provider: LLMProvider.ANTHROPIC,
+        model: 'claude-3-5-sonnet-20240620',
         temperature: 0.3,
         maxTokens: 4096,
     },

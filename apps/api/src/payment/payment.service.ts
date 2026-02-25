@@ -51,6 +51,7 @@ export class PaymentService {
                 telegramBotToken: data.telegramBotToken,
                 telegramChatId: data.telegramChatId,
                 openaiApiKey: data.openaiApiKey,
+                anthropicApiKey: data.anthropicApiKey,
                 githubToken: data.githubToken,
             }
         });
@@ -239,18 +240,91 @@ export class PaymentService {
         return { received: true };
     }
 
+    async testOpenAiKey(apiKey: string): Promise<boolean> {
+        try {
+            const response = await fetch('https://api.openai.com/v1/models', {
+                method: 'GET',
+                headers: {
+                    'Authorization': `Bearer ${apiKey}`,
+                },
+            });
+            return response.ok;
+        } catch (error) {
+            this.logger.error(`OpenAI validation failed: ${error}`);
+            return false;
+        }
+    }
+
+    async testAnthropicKey(apiKey: string): Promise<boolean> {
+        try {
+            const response = await fetch('https://api.anthropic.com/v1/messages', {
+                method: 'POST',
+                headers: {
+                    'x-api-key': apiKey,
+                    'anthropic-version': '2023-06-01',
+                    'content-type': 'application/json',
+                },
+                body: JSON.stringify({
+                    model: 'claude-3-haiku-20240307',
+                    max_tokens: 1,
+                    messages: [{ role: 'user', content: 'Hi' }]
+                }),
+            });
+            return response.ok;
+        } catch (error) {
+            this.logger.error(`Anthropic validation failed: ${error}`);
+            return false;
+        }
+    }
+
+    async validateKeys(openaiKey?: string, anthropicKey?: string) {
+        let openaiValid = false;
+        let anthropicValid = false;
+
+        if (openaiKey) {
+            openaiValid = await this.testOpenAiKey(openaiKey);
+        }
+
+        if (anthropicKey) {
+            anthropicValid = await this.testAnthropicKey(anthropicKey);
+        }
+
+        return {
+            openai: openaiKey ? (openaiValid ? 'valid' : 'invalid') : 'untested',
+            anthropic: anthropicKey ? (anthropicValid ? 'valid' : 'invalid') : 'untested',
+        };
+    }
+
     async checkCredits() {
         const settings = await this.getSettings();
-        return settings ? settings.credits > 0 : false;
+        if (!settings) return false;
+
+        let requiredCredits = 3;
+        if (settings.openaiApiKey && settings.anthropicApiKey) {
+            requiredCredits = 1;
+        } else if (settings.openaiApiKey || settings.anthropicApiKey) {
+            requiredCredits = 2;
+        }
+
+        return settings.credits >= requiredCredits;
     }
 
     async deductCredit() {
         const settings = await this.getSettings();
-        if (settings && settings.credits > 0) {
-            await this.prisma.systemSettings.update({
-                where: { id: settings.id },
-                data: { credits: { decrement: 1 } }
-            });
+        if (settings) {
+            let deduction = 3;
+            if (settings.openaiApiKey && settings.anthropicApiKey) {
+                deduction = 1;
+            } else if (settings.openaiApiKey || settings.anthropicApiKey) {
+                deduction = 2;
+            }
+
+            if (settings.credits >= deduction) {
+                await this.prisma.systemSettings.update({
+                    where: { id: settings.id },
+                    data: { credits: { decrement: deduction } }
+                });
+            }
         }
     }
 }

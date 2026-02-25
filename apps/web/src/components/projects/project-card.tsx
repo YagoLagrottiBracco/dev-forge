@@ -18,6 +18,7 @@ export function ProjectCard({ project, onDelete }: { project: any, onDelete: (id
     const [health, setHealth] = useState<any>(null);
     const [devServer, setDevServer] = useState<{ status: string, pid?: number }>({ status: 'stopped' });
     const [quickTask, setQuickTask] = useState('');
+    const [isCreating, setIsCreating] = useState(false);
 
     useEffect(() => {
         // Load enriched data
@@ -30,6 +31,7 @@ export function ProjectCard({ project, onDelete }: { project: any, onDelete: (id
         e.preventDefault();
         if (!quickTask.trim()) return;
         try {
+            setIsCreating(true);
             await api.tasks.create({
                 title: quickTask,
                 projectId: project.id,
@@ -41,6 +43,8 @@ export function ProjectCard({ project, onDelete }: { project: any, onDelete: (id
             setQuickTask('');
         } catch {
             toast.error("Failed to create task");
+        } finally {
+            setIsCreating(false);
         }
     };
 
@@ -56,7 +60,7 @@ export function ProjectCard({ project, onDelete }: { project: any, onDelete: (id
     };
 
     return (
-        <Card className="flex flex-col h-full group transition-all hover:border-[var(--accent)] hover:shadow-md">
+        <Card className="flex flex-col h-full group transition-all duration-200 hover:border-[var(--accent)]/40 hover:shadow-lg hover:shadow-purple-500/5">
             <CardHeader className="pb-3 pt-4 px-4">
                 <div className="flex justify-between items-start">
                     <div className="flex items-center gap-2">
@@ -83,13 +87,13 @@ export function ProjectCard({ project, onDelete }: { project: any, onDelete: (id
             <CardContent className="flex-1 pb-2 px-4 space-y-4">
                 {/* Stats Row */}
                 <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div className="bg-[var(--muted)]/50 p-2 rounded flex flex-col items-center">
+                    <div className="bg-[var(--muted)]/50 p-2.5 rounded-xl flex flex-col items-center">
                         <span className="text-[var(--muted-foreground)]">Health</span>
                         <div className="flex items-center gap-1 font-bold text-green-500">
                             <Activity className="w-3 h-3" /> {health?.score || '-'}%
                         </div>
                     </div>
-                    <div className="bg-[var(--muted)]/50 p-2 rounded flex flex-col items-center">
+                    <div className="bg-[var(--muted)]/50 p-2.5 rounded-xl flex flex-col items-center">
                         <span className="text-[var(--muted-foreground)]">Dev Server</span>
                         <button onClick={toggleDevServer} className={`flex items-center gap-1 font-bold ${devServer.status === 'started' ? 'text-green-500 animate-pulse' : 'text-[var(--muted-foreground)] hover:text-white'}`}>
                             {devServer.status === 'started' ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
@@ -113,15 +117,15 @@ export function ProjectCard({ project, onDelete }: { project: any, onDelete: (id
                         value={quickTask}
                         onChange={e => setQuickTask(e.target.value)}
                         placeholder="Add quick task..."
-                        className="h-7 text-xs px-2"
+                        disabled={isCreating}
                     />
-                    <Button type="submit" size="icon" variant="ghost" className="h-7 w-7">
-                        <Plus className="w-3 h-3" />
+                    <Button type="submit" size="icon" variant="ghost" className="h-7 w-7" disabled={isCreating}>
+                        {isCreating ? <div className="w-3 h-3 border-2 border-[var(--active)] border-t-transparent rounded-full animate-spin" /> : <Plus className="w-3 h-3" />}
                     </Button>
                 </form>
             </CardContent>
 
-            <CardFooter className="pt-2 pb-3 px-4 border-t flex justify-between bg-[var(--muted)]/20">
+            <CardFooter className="pt-2 pb-3 px-4 border-t border-[var(--border)] flex justify-between bg-[var(--muted)]/10 rounded-b-2xl">
                 <Button variant="ghost" size="sm" className="h-7 text-xs gap-1" asChild>
                     <Link href={`/projects/${project.id}`}>
                         <ExternalLink className="w-3 h-3" /> Open Board

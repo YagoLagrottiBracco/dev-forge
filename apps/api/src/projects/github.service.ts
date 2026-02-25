@@ -103,6 +103,7 @@ export class GitHubService {
      * Generate a professional README.md for the project.
      */
     async generateReadme(projectName: string, techStack: string[] = []): Promise<string> {
+        // ... (existing code)
         const stackBadges = techStack.map(tech => {
             const lower = tech.toLowerCase().replace(/[^a-z0-9]/g, '');
             return `![${tech}](https://img.shields.io/badge/${encodeURIComponent(tech)}-333?style=flat-square)`;
@@ -161,5 +162,41 @@ This project is private and proprietary.
 
 *Built with ❤️ using DEV-FORGE AI Factory*
 `;
+    }
+
+    /**
+     * Delete a GitHub repository.
+     */
+    async deleteRepo(token: string, repoUrl: string): Promise<void> {
+        // Extract owner and repo from URL (e.g., https://github.com/owner/repo)
+        const match = repoUrl.match(/github\.com\/([^\/]+)\/([^\/]+?)(?:\.git)?$/);
+        if (!match) {
+            this.logger.warn(`Invalid GitHub URL for deletion: ${repoUrl}`);
+            return;
+        }
+
+        const owner = match[1];
+        const repo = match[2];
+
+        try {
+            const res = await fetch(`${this.API_BASE}/repos/${owner}/${repo}`, {
+                method: 'DELETE',
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    Accept: 'application/vnd.github+json',
+                    'X-GitHub-Api-Version': '2022-11-28',
+                },
+            });
+
+            if (!res.ok && res.status !== 404) {
+                const error = await res.json().catch(() => ({}));
+                throw new Error(error.message || `Failed to delete details: ${res.status}`);
+            }
+
+            this.logger.log(`Deleted GitHub repo: ${owner}/${repo}`);
+        } catch (e: any) {
+            this.logger.error(`Failed to delete GitHub repo ${owner}/${repo}: ${e.message}`);
+            throw e;
+        }
     }
 }

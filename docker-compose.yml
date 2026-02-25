@@ -33,25 +33,6 @@ services:
       timeout: 5s
       retries: 5
 
-  ollama:
-    image: ollama/ollama:latest
-    container_name: devforge-ollama
-    restart: unless-stopped
-    ports:
-      - "11434:11434"
-    volumes:
-      - ollama-data:/root/.ollama
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [ gpu ]
-    # If running Ollama on host, comment out this service
-    # and set OLLAMA_BASE_URL=http://host.docker.internal:11434
-
 volumes:
-  postgres-data:
+  postgres_data:
   redis-data:
-  ollama-data:

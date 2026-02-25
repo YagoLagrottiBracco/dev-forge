@@ -41,13 +41,13 @@ export default function AgentsDashboard() {
     }, []);
 
     return (
-        <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] p-6 space-y-6">
+        <div className="min-h-screen text-[var(--foreground)] p-6 space-y-6 animate-slide-up-fade">
             <header className="flex items-center justify-between">
                 <div>
-                    <h1 className="text-3xl font-bold tracking-tight bg-gradient-to-r from-purple-400 to-blue-400 bg-clip-text text-transparent">
+                    <h1 className="text-3xl font-bold tracking-tight bg-gradient-to-r from-purple-400 via-violet-400 to-blue-400 bg-clip-text text-transparent">
                         Agents Control Room
                     </h1>
-                    <p className="text-[var(--muted-foreground)]">Real-time monitoring and orchestration</p>
+                    <p className="text-[var(--muted-foreground)] mt-1.5">Real-time monitoring and orchestration</p>
                 </div>
                 <div className="flex gap-2">
                     {/* Global Actions could go here */}

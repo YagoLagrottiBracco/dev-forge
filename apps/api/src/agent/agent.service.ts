@@ -8,8 +8,6 @@ import { FileSystemTool } from './tools/filesystem.tool';
 import { GitTool } from './tools/git.tool';
 import { CommandTool } from './tools/command.tool';
 import { CodebaseSearchTool } from './tools/codebase-search.tool';
-import { LLMProviderService } from '../config/llm-provider.service';
-import { OllamaConfigService } from '../config/ollama.config';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsGateway } from '../gateway/events.gateway';
 import { AgentConfig as SharedAgentConfig, LLMProvider } from '@dev-forge/shared';
@@ -64,44 +62,12 @@ export class AgentService {
         private readonly fsTool: FileSystemTool,
         private readonly gitTool: GitTool,
         private readonly commandTool: CommandTool,
-        private readonly llmProvider: LLMProviderService,
-        private readonly ollamaConfig: OllamaConfigService,
         private readonly prisma: PrismaService,
         private readonly gateway: EventsGateway,
         private readonly codebaseSearchTool: CodebaseSearchTool,
         private readonly notifications: NotificationService,
         private readonly paymentService: PaymentService,
     ) { }
-
-    /**
-     * Get agent config for a task's project.
-     */
-    private async getAgentConfig(task: any): Promise<SharedAgentConfig> {
-        if (task.project?.agentConfig) {
-            const ac = task.project.agentConfig;
-            return {
-                architect: this.ollamaConfig.buildModelConfig(
-                    ac.architectProvider as LLMProvider,
-                    ac.architectModel,
-                    ac.architectTemp,
-                    ac.architectMaxTokens,
-                ),
-                coder: this.ollamaConfig.buildModelConfig(
-                    ac.coderProvider as LLMProvider,
-                    ac.coderModel,
-                    ac.coderTemp,
-                    ac.coderMaxTokens,
-                ),
-                visionQA: this.ollamaConfig.buildModelConfig(
-                    ac.visionProvider as LLMProvider,
-                    ac.visionModel,
-                    ac.visionTemp,
-                    ac.visionMaxTokens,
-                ),
-            };
-        }
-        return this.ollamaConfig.getDefaultAgentConfig();
-    }
 
     /**
      * Phase 1: Start agent run — runs the architect to generate a spec.
@@ -112,8 +78,6 @@ export class AgentService {
             where: { id: taskId },
             include: { project: { include: { agentConfig: true } } },
         });
-
-        const agentConfig = await this.getAgentConfig(task);
 
         // Check credits
         const hasCredits = await this.paymentService.checkCredits();
@@ -138,7 +102,7 @@ export class AgentService {
         this.logger.log(`Starting agent run ${agentRun.id} for task ${taskId}`);
 
         // Run architect phase asynchronously
-        this.runArchitectPhase(task, agentConfig, agentRun.id, branchName).catch(
+        this.runArchitectPhase(task, agentRun.id, branchName).catch(
             (error) => {
                 this.logger.error(`Architect phase failed for run ${agentRun.id}: ${error.message}`);
                 this.prisma.agentRun.update({
@@ -159,6 +123,7 @@ export class AgentService {
         approved: boolean,
         feedback?: string,
         specificFeedback?: Record<string, string>,
+        specUpdates?: any,
     ): Promise<void> {
 
         const agentRun = await this.prisma.agentRun.findFirst({
@@ -175,8 +140,15 @@ export class AgentService {
             include: { project: { include: { agentConfig: true } } },
         });
 
-        // Update spec approval status
+        // Update spec approval status & apply any updates (e.g. selected stack)
         try {
+            if (specUpdates) {
+                await this.prisma.spec.update({
+                    where: { taskId },
+                    data: specUpdates,
+                });
+            }
+
             if (approved) {
                 await this.prisma.spec.update({
                     where: { taskId },
@@ -192,8 +164,6 @@ export class AgentService {
             this.logger.warn(`Could not update spec for task ${taskId}: ${e}`);
         }
 
-        const agentConfig = await this.getAgentConfig(task);
-
         if (!approved) {
             // Rejected — re-run architect with feedback
             const updatedTask = await this.prisma.task.update({
@@ -207,7 +177,7 @@ export class AgentService {
                 data: { status: 'RUNNING' },
             });
 
-            this.runArchitectPhase(task, agentConfig, agentRun.id, task.assignedBranch || `agent/task-${taskId}`, feedback).catch(
+            this.runArchitectPhase(task, agentRun.id, task.assignedBranch || `agent/task-${taskId}`, feedback).catch(
                 (error) => {
                     this.logger.error(`Re-architect failed for run ${agentRun.id}: ${error.message}`);
                 },
@@ -235,7 +205,7 @@ export class AgentService {
                 this.logger.log(`[Run ${agentRun.id}] Starting Parallel Execution with ${subTasks.length} agents.`);
 
                 await Promise.all(subTasks.map(subTask =>
-                    this.runAgentThread(task, agentConfig, agentRun.id, {
+                    this.runAgentThread(task, agentRun.id, {
                         role: subTask.role,
                         files: subTask.files,
                         subTaskId: subTask.id,
@@ -244,7 +214,7 @@ export class AgentService {
                 ));
             } else {
                 this.logger.log(`[Run ${agentRun.id}] Starting Single Agent Execution.`);
-                await this.runAgentThread(task, agentConfig, agentRun.id, { specificFeedback });
+                await this.runAgentThread(task, agentRun.id, { specificFeedback });
             }
 
             // ─── Complete ───────────────────────────────────
@@ -276,13 +246,11 @@ export class AgentService {
      */
     private async runArchitectPhase(
         task: any,
-        agentConfig: SharedAgentConfig,
         runId: string,
         branchName: string,
         rejectionFeedback?: string,
     ): Promise<void> {
-        const architectLLM = this.llmProvider.createChatModel(agentConfig.architect);
-        const architectFn = this.architectNode.createNode(architectLLM, this.codebaseSearchTool);
+        const architectFn = this.architectNode.createNode(this.codebaseSearchTool);
 
         const state: TaskState = {
             taskInput: `${task.title}\n\n${task.description || ''}`,
@@ -345,7 +313,6 @@ export class AgentService {
      */
     private async runAgentThread(
         task: any,
-        agentConfig: SharedAgentConfig,
         runId: string,
         context: {
             role?: string;
@@ -373,11 +340,8 @@ export class AgentService {
             return;
         }
 
-        const coderLLM = this.llmProvider.createChatModel(agentConfig.coder);
-        const qaLLM = this.llmProvider.createChatModel(agentConfig.visionQA);
-
-        const coderFn = this.coderNode.createNode(coderLLM, this.fsTool, this.gitTool, role);
-        const qaFn = this.qaVisionNode.createNode(qaLLM, this.commandTool, this.fsTool);
+        const coderFn = this.coderNode.createNode(this.fsTool, this.gitTool, role);
+        const qaFn = this.qaVisionNode.createNode(this.commandTool, this.fsTool);
 
         const branchName = task.assignedBranch || `agent/task-${task.id}`;
 
@@ -454,7 +418,7 @@ export class AgentService {
             });
 
             // 1. Run Security Check
-            const securityFn = this.securityNode.createNode(coderLLM, this.commandTool, this.fsTool); // Reuse Coder LLM for now or add security config
+            const securityFn = this.securityNode.createNode(this.commandTool, this.fsTool);
             const securityResult = await securityFn(state);
             state = { ...state, ...securityResult };
 

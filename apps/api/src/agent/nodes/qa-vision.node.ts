@@ -6,6 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { EventsGateway } from '../../gateway/events.gateway';
 import { CommandTool } from '../tools/command.tool';
 import { FileSystemTool } from '../tools/filesystem.tool';
+import { AnthropicProvider } from '../providers/anthropic.provider';
 
 const QA_GEN_SYSTEM_PROMPT = `You are a strict QA Engineer responsible for TDD (Test Driven Development).
 Your goal is to generate a comprehensive test suite BEFORE the code is implemented, based on the requirements.
@@ -19,14 +20,14 @@ Process:
 Rules:
 - Use 'import { describe, it, expect } from "vitest";'
 - Assume the implementation file will be at the expected path.
-- Return JSON with the test file path and content.
+- Output the target test file path exactly as "FILE_PATH: <path>" on its own line.
+- Then output the file content inside a standard markdown code block.
 
 Example Output:
-\`\`\`json
-{
-  "testFilePath": "src/services/auth.service.spec.ts",
-  "testFileContent": "import { describe, it, expect } from 'vitest'; ..."
-}
+FILE_PATH: src/services/auth.service.spec.ts
+\`\`\`typescript
+import { describe, it, expect } from 'vitest';
+// ... test code ...
 \`\`\`
 `;
 
@@ -37,9 +38,10 @@ export class QAVisionNode {
     constructor(
         private readonly prisma: PrismaService,
         private readonly gateway: EventsGateway,
+        private readonly anthropicProvider: AnthropicProvider,
     ) { }
 
-    createNode(llm: BaseChatModel, commandTool: CommandTool, fsTool: FileSystemTool) {
+    createNode(commandTool: CommandTool, fsTool: FileSystemTool) {
         return async (state: TaskState): Promise<Partial<TaskState>> => {
             this.log(state, 'Starting QA Phase...');
 
@@ -48,20 +50,22 @@ export class QAVisionNode {
             const isVerification = existingTests.length > 0;
 
             if (!isVerification) {
-                return this.generateTests(state, llm, fsTool);
+                return this.generateTests(state, fsTool);
             } else {
                 return this.verifyImplementation(state, commandTool, existingTests);
             }
         };
     }
 
-    private async generateTests(state: TaskState, llm: BaseChatModel, fsTool: FileSystemTool): Promise<Partial<TaskState>> {
+    private async generateTests(state: TaskState, fsTool: FileSystemTool): Promise<Partial<TaskState>> {
         this.log(state, 'Test Generation Phase (Red Code)...');
         await this.prisma.task.update({ where: { id: state.taskId }, data: { status: 'QA_GEN' } });
 
         try {
             const spec = state.spec;
             if (!spec) throw new Error('No spec available for test generation.');
+
+            const llm = await this.anthropicProvider.getChatModel(state.ownerId);
 
             const prompt = `Task: "${state.taskInput}"
             
@@ -73,7 +77,7 @@ ${JSON.stringify(spec.filesToCreate, null, 2)}
 
 Generate a main test file for this feature now.`;
 
-            const response = await llm.invoke([
+            const response = await (llm as any).invoke([
                 new SystemMessage(QA_GEN_SYSTEM_PROMPT),
                 new HumanMessage(prompt),
             ]);
@@ -81,17 +85,29 @@ Generate a main test file for this feature now.`;
             const content = typeof response.content === 'string' ? response.content : JSON.stringify(response.content);
             let testPlan: { testFilePath: string; testFileContent: string } | null = null;
 
+            this.log(state, `Raw LLM generation content: ${content.substring(0, 500)}...`, 'debug');
+
             try {
-                const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/) || content.match(/(\{[\s\S]*\})/);
-                if (jsonMatch) {
-                    testPlan = JSON.parse(jsonMatch[1].trim());
+                // Extract file path
+                const pathMatch = content.match(/FILE_PATH:\s*([^\n]+)/);
+                // Extract code content
+                const codeMatch = content.match(/```(?:typescript|ts|javascript|js)?\s*([\s\S]*?)```/);
+
+                if (pathMatch && codeMatch) {
+                    testPlan = {
+                        testFilePath: pathMatch[1].trim(),
+                        testFileContent: codeMatch[1].trim()
+                    };
+                } else {
+                    this.log(state, `Failed to find FILE_PATH or markdown code block.`, 'warn');
                 }
-            } catch (e) {
-                this.log(state, 'Failed to parse Test Generation plan.', 'error');
+            } catch (e: any) {
+                this.log(state, `Failed to parse Test Generation plan: ${e.message}`, 'error');
             }
 
-            if (!testPlan) {
-                throw new Error('Failed to parse valid JSON test plan.');
+            if (!testPlan || !testPlan.testFilePath || !testPlan.testFileContent) {
+                this.log(state, `Invalid test plan shape. Content missing.`, 'error');
+                throw new Error('Failed to parse valid test plan format.');
             }
 
             this.log(state, `Writing test file: ${testPlan.testFilePath}`);

@@ -8,6 +8,8 @@ import * as path from 'path';
 import simpleGit from 'simple-git';
 import { existsSync } from 'fs';
 
+import { EventsGateway } from '../gateway/events.gateway';
+
 @Injectable()
 export class ProjectsService {
     private readonly logger = new Logger(ProjectsService.name);
@@ -16,6 +18,7 @@ export class ProjectsService {
         private readonly prisma: PrismaService,
         private readonly configService: ConfigService,
         private readonly github: GitHubService,
+        private readonly gateway: EventsGateway,
     ) { }
 
     /**
@@ -224,10 +227,18 @@ export class ProjectsService {
         }
         projectPath = path.resolve(projectPath);
 
+        const notify = (step: string, message: string) => {
+            if (dto.socketId) {
+                this.gateway.emitToClient(dto.socketId, 'project:create_progress', { step, message });
+            }
+        };
+
+        notify('filesystem', 'Creating project directory...');
         // Ensure the project directory exists
         await fs.mkdir(projectPath, { recursive: true });
 
         // Initialize git if needed
+        notify('git_init', 'Initializing Git repository...');
         const git = simpleGit(projectPath);
         try {
             await git.status();
@@ -241,7 +252,9 @@ export class ProjectsService {
         const packageJsonPath = path.join(projectPath, 'package.json');
         try {
             await fs.access(packageJsonPath);
+            notify('npm_check', 'Found existing package.json');
         } catch {
+            notify('npm_init', 'Initializing Node.js project (this may take a few seconds)...');
             // Run npm init -y
             const { exec } = require('child_process');
             const util = require('util');
@@ -249,6 +262,7 @@ export class ProjectsService {
 
             try {
                 await execAsync('npm init -y', { cwd: projectPath });
+                notify('npm_install', 'Installing dependencies (vitest)...');
                 // Install vitest for QA
                 await execAsync('npm install -D vitest', { cwd: projectPath });
 
@@ -264,6 +278,7 @@ export class ProjectsService {
 
         // Initial commit
         try {
+            notify('git_commit', 'Creating initial commit...');
             await git.add('.');
             await git.commit('Initial commit (DevForge)');
         } catch {
@@ -272,7 +287,13 @@ export class ProjectsService {
 
         // GitHub integration
         const githubRepoUrl = await this.handleGithubIntegration(projectPath, dto.name, dto);
+        if (dto.createGithubRepo && !githubRepoUrl) {
+            notify('github_warn', 'GitHub repo creation skipped or failed (check logs)');
+        } else if (dto.createGithubRepo) {
+            notify('github_done', 'GitHub repository created successfully');
+        }
 
+        notify('db', 'Finalizing project setup...');
         return this.prisma.project.create({
             data: {
                 name: dto.name,
@@ -316,16 +337,39 @@ export class ProjectsService {
         }
     }
 
-    async remove(id: string) {
+    async remove(id: string, deleteGithubRepo: boolean = false) {
         const project = await this.prisma.project.findUnique({ where: { id } });
         if (!project) throw new NotFoundException(`Project ${id} not found`);
 
+        // 1. Delete GitHub Repo if requested
+        if (deleteGithubRepo && project.githubRepoUrl) {
+            try {
+                const settings = await this.prisma.systemSettings.findFirst({
+                    where: { githubToken: { not: null } },
+                    select: { githubToken: true },
+                });
+
+                if (settings?.githubToken) {
+                    await this.github.deleteRepo(settings.githubToken, project.githubRepoUrl);
+                } else {
+                    this.logger.warn(`Skipping GitHub deletion for ${project.name}: No token found.`);
+                }
+            } catch (e: any) {
+                this.logger.error(`Failed to delete GitHub repo for ${project.name}: ${e.message}`);
+                // We continue to delete local project even if remote fails
+            }
+        }
+
+        // 2. Delete Local Directory
         try {
-            await fs.rm(project.pathToLocalRepo, { recursive: true, force: true });
+            if (existsSync(project.pathToLocalRepo)) {
+                await fs.rm(project.pathToLocalRepo, { recursive: true, force: true });
+            }
         } catch (error) {
             console.error(`Failed to delete project folder: ${project.pathToLocalRepo}`, error);
         }
 
+        // 3. Delete DB Record
         return this.prisma.project.delete({
             where: { id },
         });

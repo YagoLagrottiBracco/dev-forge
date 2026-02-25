@@ -38,10 +38,8 @@ enum AgentRunStatus {
 }
 
 enum LLMProvider {
-  ollama
-  deepseek_api
-  qwen_api
-  openai_compatible
+  anthropic
+  openai
 }
 
 // ─── Models ─────────────────────────────────────────────────
@@ -143,20 +141,20 @@ model AgentConfig {
   projectId String @unique @map("project_id")
 
   // Architect model config
-  architectProvider LLMProvider @default(ollama) @map("architect_provider")
-  architectModel    String      @default("deepseek-r1:70b") @map("architect_model")
+  architectProvider LLMProvider @default(anthropic) @map("architect_provider")
+  architectModel    String      @default("claude-3-haiku-20240307") @map("architect_model")
   architectTemp     Float       @default(0.7) @map("architect_temp")
-  architectMaxTokens Int        @default(32768) @map("architect_max_tokens")
+  architectMaxTokens Int        @default(8192) @map("architect_max_tokens")
 
   // Coder model config
-  coderProvider  LLMProvider @default(ollama) @map("coder_provider")
-  coderModel     String      @default("qwen2.5-coder:32b") @map("coder_model")
+  coderProvider  LLMProvider @default(anthropic) @map("coder_provider")
+  coderModel     String      @default("claude-3-haiku-20240307") @map("coder_model")
   coderTemp      Float       @default(0.1) @map("coder_temp")
-  coderMaxTokens Int         @default(32768) @map("coder_max_tokens")
+  coderMaxTokens Int         @default(8192) @map("coder_max_tokens")
 
   // Vision QA model config
-  visionProvider  LLMProvider @default(ollama) @map("vision_provider")
-  visionModel     String      @default("llava:34b") @map("vision_model")
+  visionProvider  LLMProvider @default(anthropic) @map("vision_provider")
+  visionModel     String      @default("claude-3-haiku-20240307") @map("vision_model")
   visionTemp      Float       @default(0.3) @map("vision_temp")
   visionMaxTokens Int         @default(4096) @map("vision_max_tokens")
 
@@ -195,6 +193,7 @@ model SystemSettings {
   telegramBotToken   String?  @map("telegram_bot_token")
   telegramChatId     String?  @map("telegram_chat_id")
   openaiApiKey       String?  @map("openai_api_key")
+  anthropicApiKey    String?  @map("anthropic_api_key")
   githubToken        String?  @map("github_token")
 
   user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)

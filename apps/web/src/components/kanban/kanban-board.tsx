@@ -13,6 +13,8 @@ import {
 } from '@dnd-kit/core';
 import { KanbanColumn } from './kanban-column';
 import { KanbanCard, KanbanCardOverlay } from './kanban-card';
+import { useSettings } from '@/context/settings-context';
+import { useNotifications } from '@/context/notification-context';
 
 const COLUMNS = [
     { id: 'TODO', label: 'To Do', color: 'var(--status-todo)' },
@@ -31,6 +33,8 @@ interface KanbanBoardProps {
 
 export function KanbanBoard({ tasks, onStatusChange, onDeleteTask }: KanbanBoardProps) {
     const [activeTask, setActiveTask] = useState<any>(null);
+    const { hasValidKeys } = useSettings();
+    const { addNotification } = useNotifications();
 
     const sensors = useSensors(
         useSensor(PointerSensor, {
@@ -51,6 +55,11 @@ export function KanbanBoard({ tasks, onStatusChange, onDeleteTask }: KanbanBoard
         const taskId = active.id as string;
         const newStatus = over.id as string;
         const task = tasks.find((t) => t.id === taskId);
+
+        if (newStatus === 'ARCHITECTING' && !hasValidKeys) {
+            addNotification('warning', 'Chaves Inválidas', 'Por favor verifique suas chaves de API na aba Integrations.');
+            return;
+        }
 
         if (task && task.status !== newStatus && COLUMNS.some((c) => c.id === newStatus)) {
             onStatusChange(taskId, newStatus);

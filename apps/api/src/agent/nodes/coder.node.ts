@@ -6,6 +6,7 @@ import { FileSystemTool } from '../tools/filesystem.tool';
 import { GitTool } from '../tools/git.tool';
 import { EventsGateway } from '../../gateway/events.gateway';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AnthropicProvider } from '../providers/anthropic.provider';
 
 /**
  * Coder Node: Implements files from the approved spec using prompt-based generation.
@@ -21,9 +22,10 @@ export class CoderNode {
     constructor(
         private readonly prisma: PrismaService,
         private readonly gateway: EventsGateway,
+        private readonly anthropicProvider: AnthropicProvider,
     ) { }
 
-    createNode(llm: BaseChatModel, fsTool: FileSystemTool, gitTool: GitTool, role: string = 'Full Stack Developer') {
+    createNode(fsTool: FileSystemTool, gitTool: GitTool, role: string = 'Full Stack Developer') {
         return async (state: TaskState): Promise<Partial<TaskState>> => {
             this.log(state, `Starting code implementation as ${role}...`);
 
@@ -32,6 +34,8 @@ export class CoderNode {
                 where: { id: state.taskId },
                 data: { status: 'CODING' },
             });
+
+            const llm = await this.anthropicProvider.getChatModel(state.ownerId);
 
             // Ensure we're on the correct branch
             try {
@@ -101,7 +105,7 @@ ${fileFeedback || retryContext}
 
 Output ONLY the raw file content:`;
 
-                        const response = await llm.invoke([
+                        const response = await (llm as any).invoke([
                             new SystemMessage(systemPrompt),
                             new HumanMessage(userPrompt),
                         ]);

@@ -19,8 +19,8 @@ export function KanbanColumn({ id, label, color, tasks, onDeleteTask }: KanbanCo
         <div
             ref={setNodeRef}
             className={cn(
-                'kanban-column flex-shrink-0 w-[280px] rounded-xl p-3 border border-[var(--border)] bg-[var(--card)]/50',
-                isOver && 'drag-over',
+                'kanban-column flex-shrink-0 w-[280px] rounded-2xl p-3.5 border border-[var(--border)] bg-[var(--card)]/50 transition-all duration-200',
+                isOver && 'drag-over border-[var(--accent)]/30 shadow-md shadow-purple-500/5',
             )}
         >
             {/* Column Header */}

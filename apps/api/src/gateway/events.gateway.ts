@@ -130,4 +130,11 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
             summary: success ? 'Task completed successfully' : 'Task failed',
         });
     }
+
+    /**
+     * Emit a custom event to a specific client socket.
+     */
+    emitToClient(socketId: string, event: string, payload: any) {
+        this.server.to(socketId).emit(event, payload);
+    }
 }

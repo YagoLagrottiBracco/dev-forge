@@ -38,6 +38,8 @@ export interface CreateProjectDTO {
     createGithubRepo?: boolean;
     isPrivate?: boolean;
     generateReadme?: boolean;
+    // Socket ID for progress feedback
+    socketId?: string;
 }
 
 export interface TaskDTO {
@@ -102,4 +104,7 @@ export enum AgentRunStatus {
 export interface ApprovalActionDTO {
     action: 'approve' | 'reject';
     feedback?: string;
+    specUpdates?: {
+        technicalRequirements?: Record<string, unknown>;
+    };
 }

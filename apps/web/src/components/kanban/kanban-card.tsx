@@ -48,7 +48,7 @@ function KanbanCardContent({
             style={style}
             {...attributes}
             className={cn(
-                'kanban-card glass rounded-lg p-3 select-none group relative bg-[var(--card)]',
+                'kanban-card glass rounded-xl p-3.5 select-none group relative bg-[var(--card)] transition-all duration-200 hover:shadow-sm',
                 isOverlay && 'shadow-2xl ring-2 ring-[var(--accent)] rotate-2 cursor-grabbing z-50',
                 className
             )}
@@ -85,7 +85,7 @@ function KanbanCardContent({
                                 e.preventDefault();
                                 onDelete();
                             }}
-                            className="absolute top-3 right-3 p-1.5 rounded-md text-[var(--muted-foreground)] hover:text-[var(--destructive)] hover:bg-[var(--destructive)]/10 opacity-0 group-hover:opacity-100 transition-all"
+                            className="absolute top-3 right-3 p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--destructive)] hover:bg-[var(--destructive)]/10 opacity-0 group-hover:opacity-100 transition-all duration-200"
                             title="Delete task"
                         >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -93,7 +93,7 @@ function KanbanCardContent({
                     )}
 
                     <div className="flex items-center gap-2 mt-2">
-                        <span className={cn('flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded', priority.bg, priority.color)}>
+                        <span className={cn('flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full', priority.bg, priority.color)}>
                             <PriorityIcon className="w-3 h-3" /> {task.priority}
                         </span>
 

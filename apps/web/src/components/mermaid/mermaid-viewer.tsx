@@ -33,9 +33,25 @@ export function MermaidViewer({ chart }: MermaidViewerProps) {
 
         const renderChart = async () => {
             try {
+                let clean = chart;
+                // Fix common LLM mistakes
+                if (clean.trim().startsWith('class ') && !clean.includes('classDiagram')) {
+                    clean = 'classDiagram\n' + clean;
+                }
+                clean = clean
+                    .replace(/class Diagram/g, 'classDiagram')
+                    .replace(/\|---/g, '<|--') // Fix hallucinated inheritance arrow
+                    .replace(/---\|/g, '--|>')
+                    .replace(/ - /g, ' -- ') // Fix space-dash-space typos
+                    // Fix "Class : +name: type" to "Class : +type name" (LLM common syntax error)
+                    .replace(/([A-Za-z0-9_]+)\s*:\s*([+\-~#]?)([A-Za-z0-9_]+)\s*:\s*(.+)/g, '$1 : $2$4 $3');
+
                 setError(null);
+                // Debug log
+                console.log('Rendering Mermaid:', clean);
+
                 const id = `mermaid-${Date.now()}`;
-                const { svg } = await mermaid.render(id, chart);
+                const { svg } = await mermaid.render(id, clean);
                 setSvgContent(svg);
             } catch (err) {
                 setError(err instanceof Error ? err.message : 'Failed to render Mermaid diagram');

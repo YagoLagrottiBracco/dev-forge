@@ -31,7 +31,8 @@ postgres-data/
 redis-data/
 
 # Projects workspace (managed by agents)
-/projects/
+/projects/*
+!/projects/.gitkeep
 
 # Logs
 *.log

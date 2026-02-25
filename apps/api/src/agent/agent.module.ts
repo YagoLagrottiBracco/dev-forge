@@ -8,8 +8,7 @@ import { FileSystemTool } from './tools/filesystem.tool';
 import { GitTool } from './tools/git.tool';
 import { CommandTool } from './tools/command.tool';
 import { CodebaseSearchTool } from './tools/codebase-search.tool';
-import { OllamaConfigService } from '../config/ollama.config';
-import { LLMProviderService } from '../config/llm-provider.service';
+import { AnthropicProvider } from './providers/anthropic.provider';
 import { EventsGatewayModule } from '../gateway/events-gateway.module';
 import { VectorStoreModule } from '../vector-store/vector-store.module';
 import { PaymentModule } from '../payment/payment.module';
@@ -32,8 +31,7 @@ import { MemoryModule } from './memory/memory.module';
         GitTool,
         CommandTool,
         CodebaseSearchTool,
-        OllamaConfigService,
-        LLMProviderService,
+        AnthropicProvider,
     ],
     exports: [AgentService],
 })

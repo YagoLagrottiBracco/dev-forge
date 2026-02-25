@@ -45,6 +45,8 @@ export class ApprovalController {
             taskId,
             isApproved,
             dto.feedback,
+            undefined, // specificFeedback
+            dto.specUpdates,
         );
 
         return {

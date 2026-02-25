@@ -1,23 +1,22 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { OllamaEmbeddings } from '@langchain/ollama';
+import { OpenAIEmbeddings } from '@langchain/openai';
 import { PGVectorStore } from '@langchain/community/vectorstores/pgvector';
 import { Pool } from 'pg';
 import { Document } from '@langchain/core/documents';
+import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
 export class VectorStoreService implements OnModuleInit {
     private readonly logger = new Logger(VectorStoreService.name);
     private vectorStore: PGVectorStore;
-    private embeddings: OllamaEmbeddings;
+    private embeddings: OpenAIEmbeddings;
     private pool: Pool;
 
-    constructor(private readonly configService: ConfigService) {
-        this.embeddings = new OllamaEmbeddings({
-            model: this.configService.get<string>('OLLAMA_EMBEDDING_MODEL', 'nomic-embed-text'),
-            baseUrl: this.configService.get<string>('OLLAMA_BASE_URL', 'http://localhost:11434'),
-        });
-
+    constructor(
+        private readonly configService: ConfigService,
+        private readonly prisma: PrismaService,
+    ) {
         const connectionString = this.configService.get<string>('DATABASE_URL');
 
         const dbConfig = connectionString ? { connectionString } : {
@@ -29,17 +28,6 @@ export class VectorStoreService implements OnModuleInit {
         };
 
         this.pool = new Pool(dbConfig);
-
-        this.vectorStore = new PGVectorStore(this.embeddings, {
-            pool: this.pool,
-            tableName: 'code_embeddings',
-            columns: {
-                idColumnName: 'id',
-                vectorColumnName: 'vector',
-                contentColumnName: 'content',
-                metadataColumnName: 'metadata',
-            },
-        });
     }
 
     async onModuleInit() {
@@ -51,6 +39,30 @@ export class VectorStoreService implements OnModuleInit {
             } finally {
                 client.release();
             }
+
+            // Fetch keys from DB
+            const settings = await this.prisma.systemSettings.findFirst();
+            const openAiKey = settings?.openaiApiKey || this.configService.get<string>('OPENAI_API_KEY');
+
+            if (!openAiKey) {
+                this.logger.warn('OpenAI API Key for Embeddings not found. Please configure it in Settings -> Integrations.');
+            }
+
+            this.embeddings = new OpenAIEmbeddings({
+                modelName: 'text-embedding-3-small',
+                openAIApiKey: openAiKey || 'sk-proj-...', // Fallback to prevent crash if missing, but will fail on use
+            });
+
+            this.vectorStore = new PGVectorStore(this.embeddings, {
+                pool: this.pool,
+                tableName: 'code_embeddings',
+                columns: {
+                    idColumnName: 'id',
+                    vectorColumnName: 'vector',
+                    contentColumnName: 'content',
+                    metadataColumnName: 'metadata',
+                },
+            });
 
             // Ensure table exists
             await this.vectorStore.ensureTableInDatabase();

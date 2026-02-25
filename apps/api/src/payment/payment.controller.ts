@@ -16,6 +16,22 @@ export class PaymentController {
         return this.paymentService.updateSettings(data);
     }
 
+    @Post('settings/validate-keys')
+    async validateKeys(@Body() data: { openaiApiKey?: string; anthropicApiKey?: string }) {
+        let { openaiApiKey, anthropicApiKey } = data;
+
+        // If keys aren't provided in body, try to fetch current settings
+        if (!openaiApiKey && !anthropicApiKey) {
+            const settings = await this.paymentService.getSettings();
+            if (settings) {
+                openaiApiKey = settings.openaiApiKey || undefined;
+                anthropicApiKey = settings.anthropicApiKey || undefined;
+            }
+        }
+
+        return this.paymentService.validateKeys(openaiApiKey, anthropicApiKey);
+    }
+
     @Post('checkout')
     async createCheckoutSession(@Body() body: { priceId: string, isOneTime?: boolean }) {
         return this.paymentService.createCheckoutSession(body.priceId, body.isOneTime);

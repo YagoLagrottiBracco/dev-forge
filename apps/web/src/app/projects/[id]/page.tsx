@@ -9,6 +9,18 @@ import Link from 'next/link';
 import { toast } from 'sonner';
 import { getSocket, joinProjectRoom, leaveProjectRoom } from '@/lib/socket';
 import { useNotifications } from '@/context/notification-context';
+import { useSettings } from '@/context/settings-context';
+import { createPortal } from 'react-dom';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import { Loader2 } from 'lucide-react';
 
 export default function ProjectKanbanPage() {
     const params = useParams();
@@ -18,7 +30,9 @@ export default function ProjectKanbanPage() {
     const [loading, setLoading] = useState(true);
     const [showCreate, setShowCreate] = useState(false);
     const [newTask, setNewTask] = useState({ title: '', description: '', priority: 'MEDIUM' });
+    const [isCreating, setIsCreating] = useState(false);
     const { addNotification } = useNotifications();
+    const { hasValidKeys } = useSettings();
 
     // Use a ref to access latest tasks state inside socket handlers without re-binding
     const tasksRef = useRef<any[]>([]);
@@ -81,6 +95,7 @@ export default function ProjectKanbanPage() {
 
     const handleCreate = async () => {
         if (!newTask.title) return;
+        setIsCreating(true);
         try {
             await api.tasks.create({ ...newTask, projectId });
             // Notification handled by socket
@@ -88,6 +103,8 @@ export default function ProjectKanbanPage() {
             setShowCreate(false);
         } catch (error) {
             addNotification('error', 'Creation Failed', 'Failed to create task');
+        } finally {
+            setIsCreating(false);
         }
     };
 
@@ -117,17 +134,21 @@ export default function ProjectKanbanPage() {
     };
 
     if (loading) {
-        return <div className="h-screen flex items-center justify-center text-[var(--muted-foreground)]">Loading...</div>;
+        return (
+            <div className="h-screen flex items-center justify-center">
+                <div className="w-8 h-8 rounded-full border-2 border-[var(--primary)] border-t-transparent animate-spin" />
+            </div>
+        );
     }
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-6 animate-slide-up-fade">
             {/* Header */}
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-4">
                     <Link
                         href="/projects"
-                        className="p-2 rounded-lg hover:bg-[var(--muted)] transition-colors text-[var(--muted-foreground)]"
+                        className="p-2.5 rounded-xl hover:bg-[var(--muted)]/60 transition-all duration-200 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                     >
                         <ArrowLeft className="w-5 h-5" />
                     </Link>
@@ -139,69 +160,109 @@ export default function ProjectKanbanPage() {
                     </div>
                 </div>
                 <button
-                    onClick={() => setShowCreate(true)}
-                    className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--primary)] text-white font-medium hover:opacity-90 transition-opacity text-sm"
+                    onClick={() => {
+                        if (hasValidKeys) setShowCreate(true);
+                        else addNotification('warning', 'Chaves Inválidas', 'Por favor verifique suas chaves de API na aba Integrations.');
+                    }}
+                    disabled={!hasValidKeys}
+                    title={!hasValidKeys ? "Por favor verifique as APIs da OpenAI e Anthropic nas Configurações" : ""}
+                    className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-medium transition-all duration-200 text-sm ${hasValidKeys
+                        ? 'bg-gradient-to-r from-[var(--primary)] to-[var(--gradient-end)] text-white hover:shadow-[0_0_20px_rgba(139,92,246,0.25)]'
+                        : 'bg-[var(--muted)] text-[var(--muted-foreground)] opacity-50 cursor-not-allowed'
+                        }`}
                 >
                     <Plus className="w-4 h-4" /> New Task
                 </button>
             </div>
 
             {/* Create Task Modal */}
-            {showCreate && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-                    <div className="glass rounded-2xl p-6 w-full max-w-lg mx-4 animate-fade-in">
-                        <h2 className="text-xl font-semibold mb-4">Create New Task</h2>
-                        <div className="space-y-4">
-                            <div>
-                                <label className="block text-sm font-medium mb-1.5">Title</label>
-                                <input
-                                    type="text"
+            {showCreate && createPortal(
+                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-md p-4 animate-in fade-in duration-200">
+                    <div
+                        className="glass rounded-3xl p-8 w-full max-w-lg flex flex-col gap-6 animate-scale-in shadow-2xl shadow-black/50 border border-[var(--border)]"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between">
+                            <h2 className="text-xl font-semibold bg-gradient-to-r from-white to-white/60 bg-clip-text text-transparent">
+                                Create New Task
+                            </h2>
+                            <button
+                                onClick={() => setShowCreate(false)}
+                                className="p-2 rounded-full hover:bg-[var(--muted)]/50 transition-colors text-[var(--muted-foreground)] hover:text-white"
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+                            </button>
+                        </div>
+
+                        <div className="space-y-5">
+                            <div className="space-y-2">
+                                <label className="text-sm font-medium text-[var(--muted-foreground)] ml-1">Title</label>
+                                <Input
                                     value={newTask.title}
                                     onChange={(e) => setNewTask({ ...newTask, title: e.target.value })}
-                                    placeholder="Implement user authentication"
-                                    className="w-full px-3 py-2.5 rounded-lg bg-[var(--muted)] border border-[var(--border)] focus:border-[var(--accent)] focus:outline-none transition-colors"
+                                    placeholder="e.g., Implement User Authentication"
+                                    className="bg-[var(--surface-elevated)]/50 focus:bg-[var(--surface-elevated)] transition-colors"
+                                    autoFocus
                                 />
                             </div>
-                            <div>
-                                <label className="block text-sm font-medium mb-1.5">Description</label>
+
+                            <div className="space-y-2">
+                                <label className="text-sm font-medium text-[var(--muted-foreground)] ml-1">Description</label>
                                 <textarea
                                     value={newTask.description}
                                     onChange={(e) => setNewTask({ ...newTask, description: e.target.value })}
                                     placeholder="Detailed description of what needs to be built..."
-                                    rows={4}
-                                    className="w-full px-3 py-2.5 rounded-lg bg-[var(--muted)] border border-[var(--border)] focus:border-[var(--accent)] focus:outline-none transition-colors resize-none"
+                                    rows={5}
+                                    className="flex w-full rounded-xl border border-input bg-[var(--surface-elevated)]/50 px-4 py-3 text-sm ring-offset-background placeholder:text-muted-foreground/60 focus-visible:outline-none focus:bg-[var(--surface-elevated)] focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:border-[var(--accent)]/40 transition-all duration-200 resize-none shadow-sm shadow-black/10"
                                 />
                             </div>
-                            <div>
-                                <label className="block text-sm font-medium mb-1.5">Priority</label>
-                                <select
+
+                            <div className="space-y-2">
+                                <label className="text-sm font-medium text-[var(--muted-foreground)] ml-1">Priority</label>
+                                <Select
                                     value={newTask.priority}
-                                    onChange={(e) => setNewTask({ ...newTask, priority: e.target.value })}
-                                    className="w-full px-3 py-2.5 rounded-lg bg-[var(--muted)] border border-[var(--border)] focus:border-[var(--accent)] focus:outline-none transition-colors"
+                                    onValueChange={(val) => setNewTask({ ...newTask, priority: val })}
                                 >
-                                    <option value="LOW">Low</option>
-                                    <option value="MEDIUM">Medium</option>
-                                    <option value="HIGH">High</option>
-                                    <option value="CRITICAL">Critical</option>
-                                </select>
+                                    <SelectTrigger>
+                                        <SelectValue placeholder="Select priority" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="LOW">Low Priority</SelectItem>
+                                        <SelectItem value="MEDIUM">Medium Priority</SelectItem>
+                                        <SelectItem value="HIGH">High Priority</SelectItem>
+                                        <SelectItem value="CRITICAL">Critical</SelectItem>
+                                    </SelectContent>
+                                </Select>
                             </div>
-                            <div className="flex gap-3 pt-2">
-                                <button
-                                    onClick={handleCreate}
-                                    className="flex-1 py-2.5 rounded-lg bg-[var(--primary)] text-white font-medium hover:opacity-90 transition-opacity"
-                                >
-                                    Create Task
-                                </button>
-                                <button
+
+                            <div className="flex gap-3 pt-4">
+                                <Button
+                                    variant="ghost"
                                     onClick={() => setShowCreate(false)}
-                                    className="flex-1 py-2.5 rounded-lg bg-[var(--muted)] text-[var(--muted-foreground)] font-medium hover:bg-[var(--border)] transition-colors"
+                                    className="flex-1"
+                                    disabled={isCreating}
                                 >
                                     Cancel
-                                </button>
+                                </Button>
+                                <Button
+                                    onClick={handleCreate}
+                                    className="flex-1 bg-gradient-to-r from-[var(--primary)] to-[var(--gradient-end)] hover:shadow-lg hover:shadow-[var(--primary)]/20 border-0"
+                                    disabled={isCreating || !newTask.title}
+                                >
+                                    {isCreating ? (
+                                        <>
+                                            <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                                            Creating...
+                                        </>
+                                    ) : (
+                                        'Create Task'
+                                    )}
+                                </Button>
                             </div>
                         </div>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
 
             {/* Kanban Board */}

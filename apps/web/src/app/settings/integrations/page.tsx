@@ -6,10 +6,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
-import { Github, CheckCircle2, XCircle } from 'lucide-react';
+import { Github, CheckCircle2, XCircle, Zap } from 'lucide-react';
+import { useSettings } from '@/context/settings-context';
 
 export default function IntegrationsPage() {
     const [isLoading, setIsLoading] = useState(false);
+    const { refreshSettings, keysStatus, validateKeys } = useSettings();
     const [settings, setSettings] = useState<any>({});
     const [githubStatus, setGithubStatus] = useState<{ connected: boolean; username: string | null }>({
         connected: false,
@@ -47,6 +49,7 @@ export default function IntegrationsPage() {
             await api.payment.updateSettings(settings);
             toast.success('Integrations updated successfully');
             loadGithubStatus();
+            await refreshSettings();
         } catch (error: any) {
             toast.error(error.message || 'Update failed');
         } finally {
@@ -112,6 +115,57 @@ export default function IntegrationsPage() {
 
             <Card>
                 <CardHeader>
+                    <div className="flex items-center justify-between">
+                        <div>
+                            <CardTitle className="flex items-center gap-2">
+                                <span>🤖</span>
+                                Anthropic Integration (Claude)
+                            </CardTitle>
+                            <CardDescription>
+                                Internal AI Engine. REQUIRED for all agents to function.
+                            </CardDescription>
+                        </div>
+                        {keysStatus.anthropic === 'valid' ? (
+                            <div className="flex items-center gap-2 text-sm text-green-500 bg-green-500/10 px-3 py-1.5 rounded-full font-medium">
+                                <CheckCircle2 className="w-4 h-4" />
+                                <span>Configured & Valid</span>
+                            </div>
+                        ) : keysStatus.anthropic === 'invalid' ? (
+                            <div className="flex items-center gap-2 text-sm text-red-500 bg-red-500/10 px-3 py-1.5 rounded-full font-medium" title="Key is invalid, or the billing account has no credits/quota.">
+                                <XCircle className="w-4 h-4" />
+                                <span>Invalid or No Credits</span>
+                            </div>
+                        ) : settings.anthropicApiKey ? (
+                            <div className="flex items-center gap-2 text-sm text-yellow-500 bg-yellow-500/10 px-3 py-1.5 rounded-full font-medium">
+                                <Zap className="w-4 h-4" />
+                                <span>Untested</span>
+                            </div>
+                        ) : (
+                            <div className="flex items-center gap-2 text-sm text-[var(--muted-foreground)] bg-[var(--muted)] px-3 py-1.5 rounded-full font-medium">
+                                <XCircle className="w-4 h-4" />
+                                <span>Missing API Key</span>
+                            </div>
+                        )}
+                    </div>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                    <div className="space-y-2">
+                        <label className="text-sm font-medium">Anthropic API Key (sk-ant-...)</label>
+                        <Input
+                            value={settings.anthropicApiKey || ''}
+                            onChange={(e) => handleChange('anthropicApiKey', e.target.value)}
+                            placeholder="sk-ant-api03-..."
+                            type="password"
+                        />
+                        <p className="text-xs text-muted-foreground">
+                            Your key is stored securely. We recommend using a key with <code>claude-3-5-sonnet-20240620</code> access.
+                        </p>
+                    </div>
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader>
                     <CardTitle>Slack Integration</CardTitle>
                     <CardDescription>
                         Receive notifications in your Slack workspace.
@@ -166,10 +220,35 @@ export default function IntegrationsPage() {
 
             <Card>
                 <CardHeader>
-                    <CardTitle>OpenAI Integration</CardTitle>
-                    <CardDescription>
-                        Configure your OpenAI API Key for custom agents (optional override).
-                    </CardDescription>
+                    <div className="flex items-center justify-between">
+                        <div>
+                            <CardTitle>OpenAI Integration</CardTitle>
+                            <CardDescription>
+                                Configure your OpenAI API Key for custom agents (optional override).
+                            </CardDescription>
+                        </div>
+                        {keysStatus.openai === 'valid' ? (
+                            <div className="flex items-center gap-2 text-sm text-green-500 bg-green-500/10 px-3 py-1.5 rounded-full font-medium">
+                                <CheckCircle2 className="w-4 h-4" />
+                                <span>Configured & Valid</span>
+                            </div>
+                        ) : keysStatus.openai === 'invalid' ? (
+                            <div className="flex items-center gap-2 text-sm text-red-500 bg-red-500/10 px-3 py-1.5 rounded-full font-medium" title="Key is invalid, or the billing account has no credits/quota.">
+                                <XCircle className="w-4 h-4" />
+                                <span>Invalid or No Credits</span>
+                            </div>
+                        ) : settings.openaiApiKey ? (
+                            <div className="flex items-center gap-2 text-sm text-yellow-500 bg-yellow-500/10 px-3 py-1.5 rounded-full font-medium">
+                                <Zap className="w-4 h-4" />
+                                <span>Untested</span>
+                            </div>
+                        ) : (
+                            <div className="flex items-center gap-2 text-sm text-[var(--muted-foreground)] bg-[var(--muted)] px-3 py-1.5 rounded-full font-medium">
+                                <XCircle className="w-4 h-4" />
+                                <span>Missing API Key</span>
+                            </div>
+                        )}
+                    </div>
                 </CardHeader>
                 <CardContent className="space-y-4">
                     <div className="space-y-2">
@@ -189,6 +268,6 @@ export default function IntegrationsPage() {
                     {isLoading ? 'Saving...' : 'Save All Changes'}
                 </Button>
             </div>
-        </form>
+        </form >
     );
 }
