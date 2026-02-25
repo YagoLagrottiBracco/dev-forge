@@ -10,23 +10,24 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   return (
     <Flex
       direction="column"
+      align="center"
+      justify="center"
       minH="100vh"
-      bg={colors.background}
-      color={colors.text}
+      bg={colors.primaryColor}
     >
-      <Box as="header" py={4} px={6} bg={colors.primary}>
-        <Text fontWeight="bold" fontSize="xl">
-          My App
-        </Text>
-      </Box>
-      <Box flex="1" py={8} px={6}>
+      <Box
+        p={8}
+        borderRadius={8}
+        bg={colors.secondaryColor}
+        boxShadow="lg"
+        maxW="md"
+        w="full"
+      >
         {children}
       </Box>
-      <Box as="footer" py={4} px={6} bg={colors.primary}>
-        <Text fontSize="sm" textAlign="center">
-          &copy; 2023 My App. All rights reserved.
-        </Text>
-      </Box>
+      <Text color={colors.accentColor} mt={4}>
+        Footer
+      </Text>
     </Flex>
   );
 };
