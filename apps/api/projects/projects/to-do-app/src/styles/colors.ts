@@ -3,13 +3,13 @@ import { createTheme } from '@mui/material/styles';
 const colors = {
   primary: {
     main: '#7CFC00', // Lime green
-    light: '#9AFF6E',
-    dark: '#4D9B00',
+    light: '#9AFF33',
+    dark: '#5CAA00',
   },
   secondary: {
     main: '#ADFF2F', // Chartreuse
-    light: '#D0FF8F',
-    dark: '#7CAF00',
+    light: '#C9FF66',
+    dark: '#87C400',
   },
   accent: {
     main: '#00FF00', // Bright green
