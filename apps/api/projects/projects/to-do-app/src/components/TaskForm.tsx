@@ -11,18 +11,18 @@ const taskSchema = z.object({
 });
 
 type TaskFormProps = {
-  onSubmit: (task: Task) => void;
-  initialValues?: Task;
+  onSubmit: (task: Task) => Promise<void>;
+  initialTask?: Task;
 };
 
-const TaskForm: React.FC<TaskFormProps> = ({ onSubmit, initialValues }) => {
+const TaskForm: React.FC<TaskFormProps> = ({ onSubmit, initialTask }) => {
   const {
     register,
     handleSubmit,
     formState: { errors },
   } = useForm<Task>({
     resolver: zodResolver(taskSchema),
-    defaultValues: initialValues,
+    defaultValues: initialTask,
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -31,6 +31,8 @@ const TaskForm: React.FC<TaskFormProps> = ({ onSubmit, initialValues }) => {
     setIsSubmitting(true);
     try {
       await onSubmit(data);
+    } catch (error) {
+      console.error('Error submitting task:', error);
     } finally {
       setIsSubmitting(false);
     }
@@ -39,59 +41,47 @@ const TaskForm: React.FC<TaskFormProps> = ({ onSubmit, initialValues }) => {
   return (
     <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-4">
       <div>
-        <label htmlFor="title" className="block font-medium text-gray-700">
+        <label htmlFor="title" className="block font-medium">
           Title
         </label>
         <input
           type="text"
           id="title"
           {...register('title')}
-          className={`w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 ${
-            errors.title ? 'border-red-500' : ''
-          }`}
+          className="w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
         />
         {errors.title && (
-          <p className="text-red-500 text-sm">{errors.title.message}</p>
+          <div className="text-red-500">{errors.title.message}</div>
         )}
       </div>
 
       <div>
-        <label htmlFor="description" className="block font-medium text-gray-700">
+        <label htmlFor="description" className="block font-medium">
           Description
         </label>
         <textarea
           id="description"
           {...register('description')}
-          className={`w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 ${
-            errors.description ? 'border-red-500' : ''
-          }`}
+          className="w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
         />
-        {errors.description && (
-          <p className="text-red-500 text-sm">{errors.description.message}</p>
-        )}
       </div>
 
       <div>
-        <label htmlFor="dueDate" className="block font-medium text-gray-700">
+        <label htmlFor="dueDate" className="block font-medium">
           Due Date
         </label>
         <input
           type="date"
           id="dueDate"
           {...register('dueDate')}
-          className={`w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 ${
-            errors.dueDate ? 'border-red-500' : ''
-          }`}
+          className="w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
         />
-        {errors.dueDate && (
-          <p className="text-red-500 text-sm">{errors.dueDate.message}</p>
-        )}
       </div>
 
       <button
         type="submit"
         disabled={isSubmitting}
-        className="bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-4 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+        className="w-full bg-indigo-600 text-white py-2 px-4 rounded-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
       >
         {isSubmitting ? 'Submitting...' : 'Save Task'}
       </button>
