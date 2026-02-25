@@ -1,39 +1,43 @@
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { useCreateTask } from '@/hooks/useCreateTask';
-import { Task } from '@/types/task';
+import React from 'react';
+import { useRouter } from 'next/router';
+import { useMutation, useQueryClient } from 'react-query';
+import { z } from 'zod';
+import { createTask } from '@/lib/task';
 
-const NewTaskPage = () => {
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [dueDate, setDueDate] = useState<Date | null>(null);
-  const { createTask, isLoading, error } = useCreateTask();
+const NewTaskPage: React.FC = () => {
   const router = useRouter();
+  const queryClient = useQueryClient();
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!title.trim()) {
-      return;
-    }
-
-    const newTask: Task = {
-      title,
-      description,
-      dueDate: dueDate || new Date(),
-      completed: false,
-    };
-
-    try {
-      await createTask(newTask);
+  const createTaskMutation = useMutation({
+    mutationFn: createTask,
+    onSuccess: () => {
+      queryClient.invalidateQueries('tasks');
       router.push('/');
-    } catch (err) {
-      console.error('Error creating task:', err);
-    }
+    },
+  });
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    const formData = new FormData(event.currentTarget);
+    const title = formData.get('title') as string;
+    const description = formData.get('description') as string;
+    const dueDate = formData.get('dueDate') as string;
+
+    const taskData = { title, description, dueDate };
+    const validatedTaskData = taskSchema.parse(taskData);
+
+    createTaskMutation.mutate(validatedTaskData);
   };
 
+  const taskSchema = z.object({
+    title: z.string().min(1).max(100),
+    description: z.string().optional(),
+    dueDate: z.string().datetime(),
+  });
+
   return (
-    <div className="max-w-md mx-auto mt-8">
+    <div className="container mx-auto py-8">
       <h1 className="text-2xl font-bold mb-4">Create New Task</h1>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
@@ -43,9 +47,8 @@ const NewTaskPage = () => {
           <input
             type="text"
             id="title"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            name="title"
+            className="border border-gray-300 rounded-md px-3 py-2 w-full"
             required
           />
         </div>
@@ -55,9 +58,8 @@ const NewTaskPage = () => {
           </label>
           <textarea
             id="description"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            name="description"
+            className="border border-gray-300 rounded-md px-3 py-2 w-full"
           />
         </div>
         <div>
@@ -65,27 +67,19 @@ const NewTaskPage = () => {
             Due Date
           </label>
           <input
-            type="date"
+            type="datetime-local"
             id="dueDate"
-            value={dueDate?.toISOString().slice(0, 10) || ''}
-            onChange={(e) =>
-              setDueDate(e.target.value ? new Date(e.target.value) : null)
-            }
-            className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            name="dueDate"
+            className="border border-gray-300 rounded-md px-3 py-2 w-full"
+            required
           />
         </div>
         <button
           type="submit"
-          className="w-full bg-blue-500 text-white font-medium py-2 px-4 rounded-md hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          disabled={isLoading}
+          className="bg-blue-500 hover:bg-blue-600 text-white font-medium py-2 px-4 rounded-md"
         >
-          {isLoading ? 'Creating...' : 'Create Task'}
+          Create Task
         </button>
-        {error && (
-          <div className="text-red-500 font-medium">
-            Error creating task: {error.message}
-          </div>
-        )}
       </form>
     </div>
   );
