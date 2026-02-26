@@ -16,7 +16,7 @@ export interface AgentJobData {
  * and starts the LangGraph agent flow.
  */
 @Processor('agent-tasks', {
-    concurrency: 3, // Max 3 concurrent agent runs
+    concurrency: 1, // Max 1 concurrent agent run to prevent Git lock conflicts
 })
 export class AgentProcessor extends WorkerHost {
     private readonly logger = new Logger(AgentProcessor.name);

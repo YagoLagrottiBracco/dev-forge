@@ -41,6 +41,7 @@ export class GitTool {
             await git.raw(['commit', '--allow-empty', '-m', 'Initial commit']);
         }
 
+        try { await git.stash(); } catch { }
         await git.checkoutLocalBranch(branchName);
         this.logger.log(`Created branch: ${branchName}`);
     }
@@ -50,6 +51,7 @@ export class GitTool {
      */
     async checkoutBranch(projectPath: string, branchName: string): Promise<void> {
         const git = this.getGit(projectPath);
+        try { await git.stash(); } catch { }
         await git.checkout(branchName);
         this.logger.log(`Checked out branch: ${branchName}`);
     }
