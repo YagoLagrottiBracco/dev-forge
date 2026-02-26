@@ -38,7 +38,13 @@ export class SecurityNode {
             this.log(state, 'Starting Security Review...');
             const issues: string[] = [];
 
-            const llm = await this.anthropicProvider.getChatModel(state.ownerId);
+            const llm = await this.anthropicProvider.getChatModel(state.ownerId, 0, [
+                {
+                    handleLLMNewToken: (token: string) => {
+                        this.gateway.emitAgentThought(state.taskId, 'security', token);
+                    },
+                },
+            ]);
 
             // 1. Static Analysis: Secret Scanning (Regex)
             const secretPatterns = [
@@ -95,7 +101,22 @@ export class SecurityNode {
                             new HumanMessage(`Review these changes:\n${codeContext}`),
                         ]);
 
-                        const content = typeof response.content === 'string' ? response.content : JSON.stringify(response.content);
+                        if (response.usage_metadata) {
+                            await this.anthropicProvider.calculateAndSaveUsage(
+                                state.taskId,
+                                response.usage_metadata,
+                                'claude-3-haiku-20240307'
+                            );
+                        }
+
+                        let content = '';
+                        if (typeof response.content === 'string') {
+                            content = response.content;
+                        } else if (Array.isArray(response.content)) {
+                            content = response.content.map((b: any) => b.type === 'text' ? b.text : '').join('\n');
+                        } else {
+                            content = JSON.stringify(response.content);
+                        }
                         const jsonMatch = content.match(/(\{[\s\S]*\})/);
                         if (jsonMatch) {
                             const result = JSON.parse(jsonMatch[1]);

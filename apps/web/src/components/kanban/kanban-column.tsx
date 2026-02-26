@@ -3,6 +3,7 @@
 import { useDroppable } from '@dnd-kit/core';
 import { KanbanCard } from './kanban-card';
 import { cn } from '@/lib/utils';
+import { Play } from 'lucide-react';
 
 interface KanbanColumnProps {
     id: string;
@@ -10,9 +11,10 @@ interface KanbanColumnProps {
     color: string;
     tasks: any[];
     onDeleteTask: (taskId: string) => void;
+    onRunAll?: () => void;
 }
 
-export function KanbanColumn({ id, label, color, tasks, onDeleteTask }: KanbanColumnProps) {
+export function KanbanColumn({ id, label, color, tasks, onDeleteTask, onRunAll }: KanbanColumnProps) {
     const { isOver, setNodeRef } = useDroppable({ id });
 
     return (
@@ -29,9 +31,20 @@ export function KanbanColumn({ id, label, color, tasks, onDeleteTask }: KanbanCo
                     <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: color }} />
                     <h3 className="text-sm font-semibold">{label}</h3>
                 </div>
-                <span className="text-xs text-[var(--muted-foreground)] bg-[var(--muted)] px-2 py-0.5 rounded-full">
-                    {tasks.length}
-                </span>
+                <div className="flex items-center gap-2">
+                    {onRunAll && tasks.length > 0 && (
+                        <button
+                            onClick={onRunAll}
+                            className="p-1 text-[var(--muted-foreground)] hover:text-emerald-400 hover:bg-emerald-400/10 rounded-md transition-colors"
+                            title="Run all tasks in this column"
+                        >
+                            <Play className="w-4 h-4" />
+                        </button>
+                    )}
+                    <span className="text-xs text-[var(--muted-foreground)] bg-[var(--muted)] px-2 py-0.5 rounded-full">
+                        {tasks.length}
+                    </span>
+                </div>
             </div>
 
             {/* Cards */}

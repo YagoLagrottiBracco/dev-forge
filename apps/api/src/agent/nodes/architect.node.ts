@@ -136,7 +136,13 @@ export class ArchitectNode {
                 select: { ownerId: true }
             }).then(p => p?.ownerId || 'default');
 
-            const llm = await this.anthropicProvider.getChatModel(ownerId);
+            const llm = await this.anthropicProvider.getChatModel(ownerId, 0, [
+                {
+                    handleLLMNewToken: (token: string) => {
+                        this.gateway.emitAgentThought(state.taskId, 'architect', token);
+                    },
+                },
+            ]);
 
             let lastError = '';
             for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
@@ -145,24 +151,29 @@ export class ArchitectNode {
                         ? `\n\nYour previous response was invalid: ${lastError}\nPlease fix and respond with valid JSON only.`
                         : '';
 
-                    const llmWithTools = (llm as any).bindTools
-                        ? (llm as any).bindTools([codebaseSearch])
-                        : llm;
-
-                    if (!(llm as any).bindTools) {
-                        this.logger.warn('LLM does not support bindTools, skipping tool binding.');
-                    }
-
-                    const response = await llmWithTools.invoke([
+                    const response = await (llm as any).invoke([
                         new SystemMessage(ARCHITECT_SYSTEM_PROMPT + adrContext + stackContext),
                         new HumanMessage(
                             `Task: ${state.taskInput}${rejectionContext}${retryContext}`,
                         ),
                     ]);
 
-                    const content = typeof response.content === 'string'
-                        ? response.content
-                        : JSON.stringify(response.content);
+                    if (response.usage_metadata) {
+                        await this.anthropicProvider.calculateAndSaveUsage(
+                            state.taskId,
+                            response.usage_metadata,
+                            'claude-3-haiku-20240307'
+                        );
+                    }
+
+                    let content = '';
+                    if (typeof response.content === 'string') {
+                        content = response.content;
+                    } else if (Array.isArray(response.content)) {
+                        content = response.content.map((b: any) => b.type === 'text' ? b.text : '').join('\n');
+                    } else {
+                        content = JSON.stringify(response.content);
+                    }
 
                     // Extract JSON if wrapped in markdown
                     const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/) ||

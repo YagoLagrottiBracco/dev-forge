@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import Link from 'next/link';
-import { User, Shield, CreditCard, Plug, LogOut } from 'lucide-react';
+import { User, Shield, CreditCard, Plug, LogOut, BarChart } from 'lucide-react';
 import { useAuth } from "@/context/auth-context";
 
 export default function SettingsLayout({
@@ -20,6 +20,7 @@ export default function SettingsLayout({
                 </div>
                 <nav className="space-y-1">
                     <SettingsLink href="/settings/profile" icon={User}>Profile</SettingsLink>
+                    <SettingsLink href="/settings/usage" icon={BarChart}>Usage & Costs</SettingsLink>
                     <SettingsLink href="/settings/security" icon={Shield}>Security</SettingsLink>
                     <SettingsLink href="/settings/billing" icon={CreditCard}>Billing</SettingsLink>
                     <SettingsLink href="/settings/integrations" icon={Plug}>Integrations</SettingsLink>

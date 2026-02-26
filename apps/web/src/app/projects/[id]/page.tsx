@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import { api } from '@/lib/api';
 import { KanbanBoard } from '@/components/kanban/kanban-board';
+import { AgentTerminal } from '@/components/kanban/agent-terminal';
 import { Plus, ArrowLeft, Download } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
@@ -38,6 +39,9 @@ export default function ProjectKanbanPage() {
     const { addNotification } = useNotifications();
     const { settings } = useSettings();
     const credits = settings?.credits || 0;
+
+    const totalAiCost = tasks.reduce((sum, task) => sum + (task.estimatedCost || 0), 0);
+    const activeAgentTask = tasks.find(t => ['ARCHITECTING', 'CODING', 'QA_GEN', 'QA', 'SECURITY'].includes(t.status));
 
     // Use a ref to access latest tasks state inside socket handlers without re-binding
     const tasksRef = useRef<any[]>([]);
@@ -185,9 +189,16 @@ export default function ProjectKanbanPage() {
                             <h1 className="text-3xl font-bold tracking-tight bg-gradient-to-r from-white to-white/70 text-transparent bg-clip-text truncate">
                                 {project?.name}
                             </h1>
-                            <p className="text-sm text-[var(--muted-foreground)] font-mono mt-1 flex items-center gap-2 truncate">
-                                <span className="w-1.5 h-1.5 rounded-full bg-purple-500 animate-pulse shadow-[0_0_10px_rgba(168,85,247,0.8)] flex-shrink-0"></span>
-                                <span className="truncate">{project?.pathToLocalRepo}</span>
+                            <p className="text-sm text-[var(--muted-foreground)] font-mono mt-1 flex items-center gap-3 truncate">
+                                <span className="flex items-center gap-2">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-purple-500 animate-pulse shadow-[0_0_10px_rgba(168,85,247,0.8)] flex-shrink-0"></span>
+                                    <span className="truncate">{project?.pathToLocalRepo}</span>
+                                </span>
+                                {totalAiCost > 0 && (
+                                    <span className="flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 font-medium border border-emerald-500/20 shadow-sm" title="Total AI Cost for Project">
+                                        Total AI Cost: ~${totalAiCost.toFixed(4)}
+                                    </span>
+                                )}
                             </p>
                         </div>
                     </div>
@@ -363,6 +374,15 @@ export default function ProjectKanbanPage() {
 
             {/* Kanban Board */}
             <KanbanBoard tasks={tasks} onStatusChange={handleStatusChange} onDeleteTask={handleDeleteTask} />
+
+            {/* Agent Terminal UI */}
+            {activeAgentTask && (
+                <AgentTerminal
+                    taskId={activeAgentTask.id}
+                    taskTitle={activeAgentTask.title}
+                    nodeStatus={activeAgentTask.status}
+                />
+            )}
         </div>
     );
 }

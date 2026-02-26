@@ -50,6 +50,7 @@ export const api = {
         getHealth: (id: string) => request<any>(`/projects/${id}/health`),
         getGithubStatus: () => request<any>('/projects/github/status'),
         getGithubRepos: () => request<any[]>('/projects/github/repos'),
+        getUsageMetrics: () => request<any>('/projects/metrics/usage'),
         controlDevServer: (id: string, action: 'start' | 'stop') =>
             request<any>(`/projects/${id}/dev-server`, { method: 'POST', body: JSON.stringify({ action }) }),
         exportProjectAsZip: async (id: string, projectName: string) => {

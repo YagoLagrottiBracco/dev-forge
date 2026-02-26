@@ -92,10 +92,19 @@ function KanbanCardContent({
                         </button>
                     )}
 
-                    <div className="flex items-center gap-2 mt-2">
-                        <span className={cn('flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full', priority.bg, priority.color)}>
+                    <div className="flex flex-wrap items-center gap-2 mt-2">
+                        <span className={cn('flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full flex-shrink-0', priority.bg, priority.color)}>
                             <PriorityIcon className="w-3 h-3" /> {task.priority}
                         </span>
+
+                        {task.estimatedCost > 0 && (
+                            <span
+                                className="flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 font-mono border border-emerald-500/20 flex-shrink-0"
+                                title="Estimated AI Cost"
+                            >
+                                ~${task.estimatedCost.toFixed(4)}
+                            </span>
+                        )}
 
                         {task.assignedBranch && (
                             <span className="text-[10px] text-[var(--muted-foreground)] font-mono truncate max-w-[120px]">

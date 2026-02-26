@@ -95,6 +95,17 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
 
     /**
+     * Emit an agent thought (a real-time token from the LLM).
+     */
+    emitAgentThought(taskId: string, node: string, token: string) {
+        this.server.to(`task:${taskId}`).emit('AGENT_THOUGHT', {
+            taskId,
+            node,
+            token,
+        });
+    }
+
+    /**
      * Emit agent status change.
      */
     emitAgentStatus(taskId: string, runId: string, status: string, node: string) {

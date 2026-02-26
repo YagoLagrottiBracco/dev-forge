@@ -81,8 +81,18 @@ export function KanbanBoard({ tasks, onStatusChange, onDeleteTask }: KanbanBoard
                         id={column.id}
                         label={column.label}
                         color={column.color}
-                        tasks={tasks.filter((t) => t.status === column.id)}
+                        tasks={tasks.filter((t) => {
+                            if (column.id === 'QA' && t.status === 'QA_GEN') return true;
+                            return t.status === column.id;
+                        })}
                         onDeleteTask={onDeleteTask}
+                        onRunAll={
+                            column.id === 'TODO'
+                                ? () => tasks.filter(t => t.status === 'TODO').forEach(t => onStatusChange(t.id, 'ARCHITECTING'))
+                                : column.id === 'APPROVAL'
+                                    ? () => tasks.filter(t => t.status === 'APPROVAL').forEach(t => onStatusChange(t.id, 'CODING'))
+                                    : undefined
+                        }
                     />
                 ))}
             </div>

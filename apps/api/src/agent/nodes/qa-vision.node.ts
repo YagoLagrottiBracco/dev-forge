@@ -59,13 +59,20 @@ export class QAVisionNode {
 
     private async generateTests(state: TaskState, fsTool: FileSystemTool): Promise<Partial<TaskState>> {
         this.log(state, 'Test Generation Phase (Red Code)...');
-        await this.prisma.task.update({ where: { id: state.taskId }, data: { status: 'QA_GEN' } });
+        const updatedTask = await this.prisma.task.update({ where: { id: state.taskId }, data: { status: 'QA_GEN' } });
+        this.gateway.emitTaskUpdated(state.projectId, updatedTask);
 
         try {
             const spec = state.spec;
             if (!spec) throw new Error('No spec available for test generation.');
 
-            const llm = await this.anthropicProvider.getChatModel(state.ownerId);
+            const llm = await this.anthropicProvider.getChatModel(state.ownerId, 0, [
+                {
+                    handleLLMNewToken: (token: string) => {
+                        this.gateway.emitAgentThought(state.taskId, 'qa-vision', token);
+                    },
+                },
+            ]);
 
             const prompt = `Task: "${state.taskInput}"
             
@@ -82,7 +89,22 @@ Generate a main test file for this feature now.`;
                 new HumanMessage(prompt),
             ]);
 
-            const content = typeof response.content === 'string' ? response.content : JSON.stringify(response.content);
+            if (response.usage_metadata) {
+                await this.anthropicProvider.calculateAndSaveUsage(
+                    state.taskId,
+                    response.usage_metadata,
+                    'claude-3-haiku-20240307'
+                );
+            }
+
+            let content = '';
+            if (typeof response.content === 'string') {
+                content = response.content;
+            } else if (Array.isArray(response.content)) {
+                content = response.content.map((b: any) => b.type === 'text' ? b.text : '').join('\n');
+            } else {
+                content = JSON.stringify(response.content);
+            }
             let testPlan: { testFilePath: string; testFileContent: string } | null = null;
 
             this.log(state, `Raw LLM generation content: ${content.substring(0, 500)}...`, 'debug');
@@ -129,7 +151,8 @@ Generate a main test file for this feature now.`;
 
     private async verifyImplementation(state: TaskState, commandTool: CommandTool, testFiles: string[]): Promise<Partial<TaskState>> {
         this.log(state, 'Verification Phase (Green/Refactor Code)...');
-        await this.prisma.task.update({ where: { id: state.taskId }, data: { status: 'QA' } });
+        const updatedTask = await this.prisma.task.update({ where: { id: state.taskId }, data: { status: 'QA' } });
+        this.gateway.emitTaskUpdated(state.projectId, updatedTask);
 
         this.log(state, `Running tests: ${testFiles.join(', ')}`);
 

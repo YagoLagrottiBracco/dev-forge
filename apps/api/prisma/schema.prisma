@@ -88,6 +88,12 @@ model Task {
   status         TaskStatus   @default(TODO)
   priority       TaskPriority @default(MEDIUM)
   assignedBranch String?      @map("assigned_branch")
+  
+  // Cost tracking
+  promptTokens     Int   @default(0) @map("prompt_tokens")
+  completionTokens Int   @default(0) @map("completion_tokens")
+  estimatedCost    Float @default(0) @map("estimated_cost")
+
   createdAt      DateTime     @default(now()) @map("created_at")
   updatedAt      DateTime     @updatedAt @map("updated_at")
 
@@ -127,6 +133,12 @@ model AgentRun {
   currentNode    String?        @map("current_node")
   checkpointData Json?          @map("checkpoint_data")
   locksHeld      Json           @default("[]") @map("locks_held")
+  
+  // Cost tracking
+  promptTokens     Int   @default(0) @map("prompt_tokens")
+  completionTokens Int   @default(0) @map("completion_tokens")
+  estimatedCost    Float @default(0) @map("estimated_cost")
+
   startedAt      DateTime       @default(now()) @map("started_at")
   finishedAt     DateTime?      @map("finished_at")
 

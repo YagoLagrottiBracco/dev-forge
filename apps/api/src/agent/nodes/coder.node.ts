@@ -30,12 +30,19 @@ export class CoderNode {
             this.log(state, `Starting code implementation as ${role}...`);
 
             // Update task status
-            await this.prisma.task.update({
+            const updatedTask = await this.prisma.task.update({
                 where: { id: state.taskId },
                 data: { status: 'CODING' },
             });
+            this.gateway.emitTaskUpdated(state.projectId, updatedTask);
 
-            const llm = await this.anthropicProvider.getChatModel(state.ownerId);
+            const llm = await this.anthropicProvider.getChatModel(state.ownerId, 0, [
+                {
+                    handleLLMNewToken: (token: string) => {
+                        this.gateway.emitAgentThought(state.taskId, 'coder', token);
+                    },
+                },
+            ]);
 
             // Ensure we're on the correct branch
             try {
@@ -110,9 +117,22 @@ Output ONLY the raw file content:`;
                             new HumanMessage(userPrompt),
                         ]);
 
-                        let content = typeof response.content === 'string'
-                            ? response.content
-                            : JSON.stringify(response.content);
+                        if (response.usage_metadata) {
+                            await this.anthropicProvider.calculateAndSaveUsage(
+                                state.taskId,
+                                response.usage_metadata,
+                                'claude-3-haiku-20240307' // Update this if coder model is dynamic
+                            );
+                        }
+
+                        let content = '';
+                        if (typeof response.content === 'string') {
+                            content = response.content;
+                        } else if (Array.isArray(response.content)) {
+                            content = response.content.map((b: any) => b.type === 'text' ? b.text : '').join('\n');
+                        } else {
+                            content = JSON.stringify(response.content);
+                        }
 
                         // Strip markdown code blocks if the model wrapped the output
                         content = this.stripCodeBlocks(content, filePlan.language);

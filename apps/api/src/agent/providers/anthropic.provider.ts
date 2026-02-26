@@ -13,7 +13,7 @@ export class AnthropicProvider {
         private prisma: PrismaService,
     ) { }
 
-    async getChatModel(userId: string, temp = 0): Promise<ChatAnthropic> {
+    async getChatModel(userId: string, temp = 0, callbacks?: any[]): Promise<ChatAnthropic> {
         // Fetch the user's key from the DB.
         const settings = await this.prisma.systemSettings.findFirst();
         const apiKey = settings?.anthropicApiKey || this.configService.get<string>('ANTHROPIC_API_KEY');
@@ -28,6 +28,8 @@ export class AnthropicProvider {
             temperature: temp,
             anthropicApiKey: apiKey,
             maxRetries: 2,
+            streaming: !!callbacks?.length,
+            callbacks: callbacks,
         });
     }
 
@@ -42,5 +44,48 @@ export class AnthropicProvider {
             anthropicApiKey: apiKey,
             maxRetries: 2,
         });
+    }
+
+    /**
+     * Calculates the cost based on Anthropic models and saves it directly to the Database using Prisma increments.
+     */
+    async calculateAndSaveUsage(taskId: string, usage_metadata: any, modelName: string = 'claude-3-haiku-20240307') {
+        if (!usage_metadata) return;
+
+        const { input_tokens, output_tokens } = usage_metadata;
+
+        // USD Pricing per 1M tokens
+        let inputPricePerM = 0.25;
+        let outputPricePerM = 1.25;
+
+        if (modelName.includes('opus')) {
+            inputPricePerM = 15.00;
+            outputPricePerM = 75.00;
+        } else if (modelName.includes('sonnet')) {
+            inputPricePerM = 3.00;
+            outputPricePerM = 15.00;
+        }
+
+        const cost = (input_tokens / 1000000) * inputPricePerM + (output_tokens / 1000000) * outputPricePerM;
+
+        try {
+            await this.prisma.$executeRaw`
+                UPDATE tasks SET 
+                    prompt_tokens = prompt_tokens + ${input_tokens},
+                    completion_tokens = completion_tokens + ${output_tokens},
+                    estimated_cost = estimated_cost + ${cost}
+                WHERE id = ${taskId}
+            `;
+
+            await this.prisma.$executeRaw`
+                UPDATE agent_runs SET 
+                    prompt_tokens = prompt_tokens + ${input_tokens},
+                    completion_tokens = completion_tokens + ${output_tokens},
+                    estimated_cost = estimated_cost + ${cost}
+                WHERE task_id = ${taskId} AND finished_at IS NULL
+            `;
+        } catch (error) {
+            this.logger.error(`Failed to save token usage for Task ${taskId}: ${error}`);
+        }
     }
 }

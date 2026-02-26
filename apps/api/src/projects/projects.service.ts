@@ -26,6 +26,46 @@ export class ProjectsService {
     ) { }
 
     /**
+     * Get global AI token usage metrics across all projects.
+     */
+    async getGlobalUsageMetrics() {
+        const tasks = await (this.prisma.task as any).findMany({
+            select: {
+                id: true,
+                title: true,
+                promptTokens: true,
+                completionTokens: true,
+                estimatedCost: true,
+                project: { select: { id: true, name: true } },
+                createdAt: true,
+            }
+        });
+
+        const byProject = (tasks as any[]).reduce((acc, t) => {
+            const pid = t.project.id;
+            if (!acc[pid]) {
+                acc[pid] = { id: pid, name: t.project.name, cost: 0, tokens: 0 };
+            }
+            acc[pid].cost += t.estimatedCost || 0;
+            acc[pid].tokens += (t.promptTokens || 0) + (t.completionTokens || 0);
+            return acc;
+        }, {} as Record<string, { id: string, name: string, cost: number, tokens: number }>);
+
+        const totalCost = tasks.reduce((sum, t) => sum + (t.estimatedCost || 0), 0);
+        const totalTokens = tasks.reduce((sum, t) => sum + (t.promptTokens || 0) + (t.completionTokens || 0), 0);
+
+        return {
+            totalCost,
+            totalTokens,
+            projects: Object.values(byProject).sort((a: any, b: any) => b.cost - a.cost),
+            recentTasks: tasks
+                .filter(t => (t.estimatedCost || 0) > 0)
+                .sort((a: any, b: any) => b.createdAt.getTime() - a.createdAt.getTime())
+                .slice(0, 15)
+        };
+    }
+
+    /**
      * Get GitHub connection status (is token configured + username).
      */
     async getGithubStatus() {

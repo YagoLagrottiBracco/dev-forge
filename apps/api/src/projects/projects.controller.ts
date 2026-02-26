@@ -21,6 +21,11 @@ export class ProjectsController {
         return this.service.listAvailable();
     }
 
+    @Get('metrics/usage')
+    getGlobalUsageMetrics() {
+        return this.service.getGlobalUsageMetrics();
+    }
+
     @Get('github/status')
     async getGithubStatus() {
         return this.service.getGithubStatus();
