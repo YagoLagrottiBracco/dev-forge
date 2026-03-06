@@ -27,6 +27,7 @@ interface KanbanCardContentProps {
     attributes?: any;
     className?: string;
     onDelete?: () => void;
+    onReviewCode?: () => void;
 }
 
 function KanbanCardContent({
@@ -38,6 +39,7 @@ function KanbanCardContent({
     attributes,
     className,
     onDelete,
+    onReviewCode,
 }: KanbanCardContentProps) {
     const priority = priorityConfig[task.priority as keyof typeof priorityConfig] || priorityConfig.MEDIUM;
     const PriorityIcon = priority.icon;
@@ -112,6 +114,24 @@ function KanbanCardContent({
                             </span>
                         )}
                     </div>
+                    {task.status === 'CODE_REVIEW' && !isOverlay && (
+                        <div className="mt-3">
+                            <button
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    e.preventDefault();
+                                    onReviewCode?.();
+                                }}
+                                className="w-full relative group/btn flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-lg overflow-hidden transition-all duration-300 transform hover:scale-[1.02] active:scale-95 bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-md shadow-emerald-500/20"
+                            >
+                                <span className="absolute inset-0 w-full h-full -mt-1 rounded-lg opacity-30 bg-gradient-to-b from-transparent via-transparent to-black" />
+                                <span className="relative flex items-center gap-1.5">
+                                    <AlertTriangle className="w-3.5 h-3.5" />
+                                    Review Code
+                                </span>
+                            </button>
+                        </div>
+                    )}
                 </div>
             </div>
         </div>
@@ -119,7 +139,7 @@ function KanbanCardContent({
 }
 
 // ─── Draggable Item (For the list) ───────────────────────────
-export function KanbanCard({ task, onDelete }: KanbanCardProps) {
+export function KanbanCard({ task, onDelete, onReviewCode }: KanbanCardProps & { onReviewCode?: () => void }) {
     const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
         id: task.id,
     });
@@ -147,6 +167,7 @@ export function KanbanCard({ task, onDelete }: KanbanCardProps) {
             attributes={attributes}
             dragListeners={listeners}
             onDelete={onDelete}
+            onReviewCode={onReviewCode}
         />
     );
 }

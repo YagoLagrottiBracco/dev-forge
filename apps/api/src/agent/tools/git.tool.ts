@@ -57,6 +57,18 @@ export class GitTool {
     }
 
     /**
+     * Get uncommitted changes diff.
+     */
+    async getDiff(projectPath: string): Promise<string> {
+        const git = this.getGit(projectPath);
+        // Add all untracked files so diff captures them
+        await git.add('.');
+        // Get the diff for staged files
+        const diff = await git.diff(['--cached']);
+        return diff;
+    }
+
+    /**
      * Stage all changes and commit.
      */
     async commitAll(projectPath: string, message: string): Promise<void> {

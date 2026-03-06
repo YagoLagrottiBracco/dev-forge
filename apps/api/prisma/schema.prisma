@@ -19,6 +19,7 @@ enum TaskStatus {
   CODING
   QA_GEN
   QA
+  CODE_REVIEW
   DONE
   FAILED
 }
@@ -33,6 +34,7 @@ enum TaskPriority {
 enum AgentRunStatus {
   RUNNING
   WAITING_APPROVAL
+  WAITING_CODE_REVIEW
   COMPLETED
   FAILED
 }
@@ -133,6 +135,7 @@ model AgentRun {
   currentNode    String?        @map("current_node")
   checkpointData Json?          @map("checkpoint_data")
   locksHeld      Json           @default("[]") @map("locks_held")
+  reviewDiff     String?        @db.Text @map("review_diff")
   
   // Cost tracking
   promptTokens     Int   @default(0) @map("prompt_tokens")

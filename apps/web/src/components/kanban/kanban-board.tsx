@@ -21,6 +21,7 @@ const COLUMNS = [
     { id: 'ARCHITECTING', label: 'Architecting', color: 'var(--status-architecting)' },
     { id: 'APPROVAL', label: 'Approval', color: 'var(--status-approval)' },
     { id: 'CODING', label: 'Coding', color: 'var(--status-coding)' },
+    { id: 'CODE_REVIEW', label: 'Code Review', color: 'var(--status-qa)' },
     { id: 'QA', label: 'QA', color: 'var(--status-qa)' },
     { id: 'DONE', label: 'Done', color: 'var(--status-done)' },
 ];
@@ -29,9 +30,10 @@ interface KanbanBoardProps {
     tasks: any[];
     onStatusChange: (taskId: string, newStatus: string) => void;
     onDeleteTask: (taskId: string) => void;
+    onReviewCode: (taskId: string) => void;
 }
 
-export function KanbanBoard({ tasks, onStatusChange, onDeleteTask }: KanbanBoardProps) {
+export function KanbanBoard({ tasks, onStatusChange, onDeleteTask, onReviewCode }: KanbanBoardProps) {
     const [activeTask, setActiveTask] = useState<any>(null);
     const { settings } = useSettings();
     const credits = settings?.credits || 0;
@@ -86,6 +88,7 @@ export function KanbanBoard({ tasks, onStatusChange, onDeleteTask }: KanbanBoard
                             return t.status === column.id;
                         })}
                         onDeleteTask={onDeleteTask}
+                        onReviewCode={onReviewCode}
                         onRunAll={
                             column.id === 'TODO'
                                 ? () => tasks.filter(t => t.status === 'TODO').forEach(t => onStatusChange(t.id, 'ARCHITECTING'))

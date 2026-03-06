@@ -1,3 +1,5 @@
+import type { CreateTaskDTO } from '@dev-forge/shared';
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
@@ -76,12 +78,13 @@ export const api = {
     tasks: {
         list: (projectId?: string) => request<any[]>(`/tasks${projectId ? `?projectId=${projectId}` : ''}`),
         get: (id: string) => request<any>(`/tasks/${id}`),
-        create: (data: any) => request<any>('/tasks', { method: 'POST', body: JSON.stringify(data) }),
-        update: (id: string, data: any) => request<any>(`/tasks/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+        create: (data: Partial<CreateTaskDTO>) => request<any>('/tasks', { method: 'POST', body: JSON.stringify(data) }),
+        update: (id: string, data: Partial<CreateTaskDTO>) => request<any>(`/tasks/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
         updateStatus: (id: string, status: string) =>
             request<any>(`/tasks/${id}/status`, { method: 'PUT', body: JSON.stringify({ status }) }),
         delete: (id: string) => request<void>(`/tasks/${id}`, { method: 'DELETE' }),
         getRuns: (taskId: string) => request<any[]>(`/tasks/${taskId}/runs`),
+        submitCodeReview: (id: string, approved: boolean, feedback?: string) => request<any>(`/tasks/${id}/code-review`, { method: 'POST', body: JSON.stringify({ approved, feedback }) }),
         getFileContent: (taskId: string, filePath: string) =>
             request<{ path: string; content: string }>(`/tasks/${taskId}/files/${filePath}`),
     },

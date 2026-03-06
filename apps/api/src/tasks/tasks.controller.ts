@@ -44,6 +44,11 @@ export class TasksController {
         return this.service.updateStatus(id, dto.status);
     }
 
+    @Post(':id/code-review')
+    codeReview(@Param('id') id: string, @Body() body: { approved: boolean; feedback?: string }) {
+        return this.service.submitCodeReview(id, body.approved, body.feedback);
+    }
+
     @Delete(':id')
     remove(@Param('id') id: string) {
         return this.service.remove(id);

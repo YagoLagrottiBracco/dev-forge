@@ -161,6 +161,36 @@ export class TasksService {
         return updated;
     }
 
+    /**
+     * Submit human Code Review decision. Sends task back to queue to be resumed.
+     */
+    async submitCodeReview(id: string, approved: boolean, feedback?: string) {
+        const task = await this.prisma.task.findUnique({ where: { id } });
+        if (!task || task.status !== 'CODE_REVIEW') {
+            throw new BadRequestException(`Task ${id} is not waiting for code review.`);
+        }
+
+        const agentRun = await this.prisma.agentRun.findFirst({
+            where: { taskId: id, status: 'WAITING_CODE_REVIEW' },
+            orderBy: { startedAt: 'desc' }
+        });
+
+        if (!agentRun) {
+            throw new BadRequestException(`No active agent run waiting for code review on task ${id}`);
+        }
+
+        // Trigger Queue to Resume Code Review
+        await this.agentQueue.add('process-task', {
+            taskId: id,
+            projectId: task.projectId,
+            action: 'RESUME',
+            approved,
+            feedback
+        }, { jobId: `task-resume-cr-${id}-${Date.now()}` });
+
+        return { success: true, message: 'Code review submitted successfully' };
+    }
+
     async remove(id: string) {
         const task = await this.prisma.task.findUnique({ where: { id } });
         if (!task) throw new NotFoundException(`Task ${id} not found`);

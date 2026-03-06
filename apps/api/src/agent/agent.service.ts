@@ -140,6 +140,12 @@ export class AgentService {
             include: { project: { include: { agentConfig: true } } },
         });
 
+        // If resuming from Code Review Phase
+        if (agentRun.status === 'WAITING_CODE_REVIEW') {
+            await this.resumeCodeReview(agentRun, task, approved, feedback);
+            return;
+        }
+
         // Update spec approval status & apply any updates (e.g. selected stack)
         try {
             if (specUpdates) {
@@ -239,6 +245,74 @@ export class AgentService {
                 data: { status: 'FAILED', finishedAt: new Date() },
             }).catch(() => { });
         }
+    }
+
+    /**
+     * Phase 2.5: Resume after Human Code Review — runs commit + QA, or reverts to coder.
+     */
+    private async resumeCodeReview(
+        agentRun: any,
+        task: any,
+        approved: boolean,
+        feedback?: string
+    ) {
+        if (!approved) {
+            this.logger.log(`[Run ${agentRun.id}] Code Review rejected with feedback. Returning to coder phase...`);
+
+            // Revert task back to CODING
+            const updatedTask = await this.prisma.task.update({
+                where: { id: task.id },
+                data: { status: 'CODING' },
+            });
+            this.gateway.emitTaskUpdated(updatedTask.projectId, updatedTask);
+
+            await this.prisma.agentRun.update({
+                where: { id: agentRun.id },
+                data: { status: 'RUNNING', reviewDiff: null }, // Clear the diff
+            });
+
+            // Re-run the thread specifically injecting this specific Feedback to coder
+            await this.runAgentThread(task, agentRun.id, {
+                specificFeedback: { 'Code Review Feedback': feedback || 'User requested changes to the code but provided no details.' }
+            });
+            return;
+        }
+
+        // Approved
+        this.logger.log(`[Run ${agentRun.id}] Code Review approved! Committing changes...`);
+
+        // Let's commit the current working directory since it was paused
+        await this.gitTool.commitAll(task.project.pathToLocalRepo, `Agent feat: ${task.title} (Approved)`);
+
+        await this.prisma.agentRun.update({
+            where: { id: agentRun.id },
+            data: { status: 'RUNNING', reviewDiff: null },
+        });
+
+        // We need to recreate state and skip coder, going straight to QA
+        const coderFn = this.coderNode.createNode(this.fsTool, this.gitTool);
+        const qaFn = this.qaVisionNode.createNode(this.commandTool, this.fsTool);
+
+        const state: TaskState = {
+            taskInput: `${task.title}\n\n${task.description || ''}`,
+            taskId: task.id,
+            projectId: task.projectId,
+            projectPath: task.project.pathToLocalRepo,
+            taskBranch: task.assignedBranch || `agent/task-${task.id}`,
+            runId: agentRun.id,
+            messages: [],
+            filesModified: [], // Not perfectly accurate but sufficient for QA
+            spec: null as any,
+            approvalStatus: true,
+            rejectionFeedback: '',
+            currentError: '',
+            retryCount: 0,
+            qaResult: null,
+            securityCheckResult: null,
+        };
+
+        // Transition directly into QA Phase
+        await this.runQaPhase(state, agentRun.id, task, coderFn, qaFn);
     }
 
     /**
@@ -408,7 +482,51 @@ export class AgentService {
         let coderResult = await coderFn(state);
         state = { ...state, ...coderResult };
 
-        // ─── QA Phase 2: Verification (Green/Refactor) ──
+        // ─── Code Review Phase (Human-in-the-Loop) ──────
+        const diff = await this.gitTool.getDiff(state.projectPath);
+        if (diff.trim()) {
+            this.logger.log(`[Run ${runId}] Halting for Code Review. Waiting for human approval...`);
+
+            await this.prisma.agentRun.update({
+                where: { id: runId },
+                data: {
+                    status: 'WAITING_CODE_REVIEW',
+                    reviewDiff: diff,
+                }
+            });
+
+            const reviewTask = await this.prisma.task.update({
+                where: { id: task.id },
+                data: { status: 'CODE_REVIEW' }
+            });
+
+            this.gateway.emitTaskUpdated(reviewTask.projectId, reviewTask);
+            this.notifications.send({
+                title: `Code Review Required: ${task.title}`,
+                message: `The agent finished coding. Please review the changes before QA.`,
+                type: 'info',
+                metadata: { taskId: task.id, runId }
+            });
+
+            // Halt execution here until user approves
+            return;
+        }
+
+        await this.runQaPhase(state, runId, task, coderFn, qaFn);
+    }
+
+    /**
+     * Reusable QA Verification Phase (Green/Refactor)
+     */
+    private async runQaPhase(
+        initialState: TaskState,
+        runId: string,
+        task: any,
+        coderFn: any,
+        qaFn: any
+    ) {
+        let state = { ...initialState };
+
         for (let attempt = 0; attempt < MAX_QA_RETRIES; attempt++) {
             this.logger.log(`[Run ${runId}] Starting Security & QA Verification phase (attempt ${attempt + 1})...`);
 
@@ -424,7 +542,6 @@ export class AgentService {
 
             if (!state.securityCheckResult?.passed) {
                 this.logger.warn(`[Run ${runId}] Security check failed: ${state.securityCheckResult?.issues.join(', ')}`);
-                // Append sec issues to error so coder fixes them
                 state.currentError = `Security Issues:\n${state.securityCheckResult?.issues.join('\n')}\n\n` + state.currentError;
             }
 
@@ -432,7 +549,7 @@ export class AgentService {
             const qaResult = await qaFn(state);
             state = { ...state, ...qaResult };
 
-            // Emit QA status to project room for Kanban real-time update (AFTER qa node sets status to QA)
+            // Emit QA status
             const qaTask = await this.prisma.task.findUnique({ where: { id: task.id } });
             if (qaTask) {
                 this.gateway.emitTaskUpdated(qaTask.projectId, qaTask);
@@ -451,18 +568,17 @@ export class AgentService {
                     data: { currentNode: 'coder', stepsCompleted: { increment: 1 } },
                 });
 
-                // Pass back the error to coder
                 const qaFeedback = state.qaResult?.feedback || '';
                 const secFeedback = state.securityCheckResult?.passed ? '' : `Security Issues:\n${state.securityCheckResult?.issues.join('\n')}`;
 
                 state.currentError = (secFeedback + '\n\n' + qaFeedback).trim() || 'Verification failed';
 
-                coderResult = await coderFn(state);
+                let coderResult = await coderFn(state);
                 state = { ...state, ...coderResult };
             }
         }
 
-        // ─── Complete ───────────────────────────────────
+        // Complete the run
         await this.prisma.agentRun.update({
             where: { id: runId },
             data: { status: 'COMPLETED', finishedAt: new Date() },
@@ -483,7 +599,6 @@ export class AgentService {
                 taskId: task.id,
                 runId: runId,
                 files: state.filesModified?.length || 0,
-                // duration: `${Math.floor((Date.now() - agentRun.startedAt.getTime()) / 1000)}s` // agentRun is not in scope here without refetch
             }
         });
 

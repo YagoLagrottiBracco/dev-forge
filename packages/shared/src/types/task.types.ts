@@ -7,6 +7,8 @@ export enum TaskStatus {
     ARCHITECTING = 'ARCHITECTING',
     APPROVAL = 'APPROVAL',
     CODING = 'CODING',
+    CODE_REVIEW = 'CODE_REVIEW',
+    QA_GEN = 'QA_GEN',
     QA = 'QA',
     DONE = 'DONE',
 }
@@ -97,6 +99,7 @@ export interface AgentRunDTO {
 export enum AgentRunStatus {
     RUNNING = 'RUNNING',
     WAITING_APPROVAL = 'WAITING_APPROVAL',
+    WAITING_CODE_REVIEW = 'WAITING_CODE_REVIEW',
     COMPLETED = 'COMPLETED',
     FAILED = 'FAILED',
 }

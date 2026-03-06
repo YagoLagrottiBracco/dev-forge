@@ -10,11 +10,12 @@ interface KanbanColumnProps {
     label: string;
     color: string;
     tasks: any[];
-    onDeleteTask: (taskId: string) => void;
+    onDeleteTask?: (taskId: string) => void;
     onRunAll?: () => void;
+    onReviewCode?: (taskId: string) => void;
 }
 
-export function KanbanColumn({ id, label, color, tasks, onDeleteTask, onRunAll }: KanbanColumnProps) {
+export function KanbanColumn({ id, label, color, tasks, onDeleteTask, onRunAll, onReviewCode }: KanbanColumnProps) {
     const { isOver, setNodeRef } = useDroppable({ id });
 
     return (
@@ -48,9 +49,14 @@ export function KanbanColumn({ id, label, color, tasks, onDeleteTask, onRunAll }
             </div>
 
             {/* Cards */}
-            <div className="space-y-2">
+            <div className="flex flex-col gap-3">
                 {tasks.map((task) => (
-                    <KanbanCard key={task.id} task={task} onDelete={() => onDeleteTask(task.id)} />
+                    <KanbanCard
+                        key={task.id}
+                        task={task}
+                        onDelete={onDeleteTask ? () => onDeleteTask(task.id) : undefined}
+                        onReviewCode={onReviewCode ? () => onReviewCode(task.id) : undefined}
+                    />
                 ))}
                 {tasks.length === 0 && (
                     <div className="text-center py-8 text-xs text-[var(--muted-foreground)]">

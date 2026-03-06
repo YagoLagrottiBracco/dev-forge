@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { api } from '@/lib/api';
 import { KanbanBoard } from '@/components/kanban/kanban-board';
 import { AgentTerminal } from '@/components/kanban/agent-terminal';
+import { CodeReviewModal } from '@/components/kanban/code-review-modal';
 import { Plus, ArrowLeft, Download } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
@@ -22,6 +23,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import type { TaskPriority } from '@dev-forge/shared';
 import { Loader2 } from 'lucide-react';
 
 export default function ProjectKanbanPage() {
@@ -31,7 +33,7 @@ export default function ProjectKanbanPage() {
     const [tasks, setTasks] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [showCreate, setShowCreate] = useState(false);
-    const [newTask, setNewTask] = useState({ title: '', description: '', priority: 'MEDIUM' });
+    const [newTask, setNewTask] = useState<{ title: string; description: string; priority: TaskPriority }>({ title: '', description: '', priority: 'MEDIUM' as TaskPriority });
     const [isCreating, setIsCreating] = useState(false);
     const [taskToDelete, setTaskToDelete] = useState<string | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
@@ -39,6 +41,8 @@ export default function ProjectKanbanPage() {
     const { addNotification } = useNotifications();
     const { settings } = useSettings();
     const credits = settings?.credits || 0;
+
+    const [reviewTaskId, setReviewTaskId] = useState<string | null>(null);
 
     const totalAiCost = tasks.reduce((sum, task) => sum + (task.estimatedCost || 0), 0);
     const activeAgentTask = tasks.find(t => ['ARCHITECTING', 'CODING', 'QA_GEN', 'QA', 'SECURITY'].includes(t.status));
@@ -108,7 +112,7 @@ export default function ProjectKanbanPage() {
         try {
             await api.tasks.create({ ...newTask, projectId });
             // Notification handled by socket
-            setNewTask({ title: '', description: '', priority: 'MEDIUM' });
+            setNewTask({ title: '', description: '', priority: 'MEDIUM' as TaskPriority });
             setShowCreate(false);
         } catch (error) {
             addNotification('error', 'Creation Failed', 'Failed to create task');
@@ -282,7 +286,7 @@ export default function ProjectKanbanPage() {
                                 <label className="text-sm font-medium text-[var(--muted-foreground)] ml-1">Priority</label>
                                 <Select
                                     value={newTask.priority}
-                                    onValueChange={(val) => setNewTask({ ...newTask, priority: val })}
+                                    onValueChange={(val) => setNewTask({ ...newTask, priority: val as TaskPriority })}
                                 >
                                     <SelectTrigger>
                                         <SelectValue placeholder="Select priority" />
@@ -373,7 +377,12 @@ export default function ProjectKanbanPage() {
             )}
 
             {/* Kanban Board */}
-            <KanbanBoard tasks={tasks} onStatusChange={handleStatusChange} onDeleteTask={handleDeleteTask} />
+            <KanbanBoard
+                tasks={tasks}
+                onStatusChange={handleStatusChange}
+                onDeleteTask={handleDeleteTask}
+                onReviewCode={(id) => setReviewTaskId(id)}
+            />
 
             {/* Agent Terminal UI */}
             {activeAgentTask && (
@@ -382,6 +391,18 @@ export default function ProjectKanbanPage() {
                     taskTitle={activeAgentTask.title}
                     nodeStatus={activeAgentTask.status}
                 />
+            )}
+
+            {/* Code Review Modal */}
+            {reviewTaskId && createPortal(
+                <CodeReviewModal
+                    taskId={reviewTaskId}
+                    onClose={() => setReviewTaskId(null)}
+                    onSuccess={() => {
+                        load(); // Reload to fetch the updated state, or let websocket handle it
+                    }}
+                />,
+                document.body
             )}
         </div>
     );
